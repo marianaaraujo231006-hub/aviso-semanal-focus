@@ -10,7 +10,7 @@ O projeto tem caráter aplicado e didático. Ele não estima modelos nem faz pre
 
 O produto final é o **boletim em Quarto** (`boletim_focus.qmd`, renderizado em `boletim_focus.html`), com texto automático, tabela comparativa e gráficos de evolução semanal para **IPCA, Selic, PIB Total e Câmbio**.
 
-**Boletim online:** https://marianaaraujo231006-hub.github.io/aviso-semanal-focus/
+**Boletim online:**  https://marianaaraujo231006-hub.github.io/aviso-semanal-focus/
 
 ## 2. Fonte dos dados
 
@@ -21,7 +21,7 @@ Indicadores e períodos de referência:
 - **IPCA:** expectativa para o ano de 2026 (parâmetro `ano_ref`).
 - **PIB Total:** expectativa para o ano de 2026 (parâmetro `ano_ref`).
 - **Câmbio:** expectativa para o ano de 2026 (parâmetro `ano_ref`), em R$/US$.
-- **Selic:** expectativa para a **próxima reunião do Copom**, escolhida automaticamente pelo código. É a reunião mais próxima no calendário entre as que ainda têm expectativas atualizadas. Quando uma reunião acontece, o código passa a usar a seguinte, sem alteração manual.
+- **Selic:** expectativa para o ano de 2026 (parâmetro `ano_ref`).
 
 Todas as análises usam `baseCalculo == 0`, para manter a comparabilidade.
 
@@ -44,13 +44,18 @@ aviso-semanal-focus/
 │   ├── selic_raw.csv
 │   ├── pib_raw.csv
 │   └── cambio_raw.csv
-└── saidas/
-    ├── comparacao_semanal.csv
-    ├── tabela_comparativa.html
-    ├── grafico_ipca.png
-    ├── grafico_selic.png
-    ├── grafico_pib.png
-    └── grafico_cambio.png
+├── saidas/
+│   ├── comparacao_semanal.csv
+│   ├── tabela_comparativa.html
+│   ├── grafico_ipca.png
+│   ├── grafico_selic.png
+│   ├── grafico_pib.png
+│   └── grafico_cambio.png
+└── validacao/
+    ├── secao_validacao.md
+    └── prints/
+        ├── validacao_23-10-26.png
+        └── ...
 ```
 
 - `00_exploracao.R`: exploração da estrutura dos dados e verificações de qualidade (valores faltantes, repetições, intervalos entre datas, reuniões do Copom ainda ativas). Não é necessário para gerar o aviso.
@@ -61,7 +66,7 @@ aviso-semanal-focus/
 - `boletim_focus.qmd`: documento Quarto que reúne os destaques da semana, a tabela comparativa, os gráficos e a metodologia. Gera o `boletim_focus.html`, que pode ser aberto direto no navegador.
 - `R/funcoes.R`: funções compartilhadas entre os scripts (leitura das bases, escolha da reunião da Selic, comparação entre semanas, gráficos e tabela formatada).
 - `dados/`: bases brutas, sem alterações em relação ao que o Banco Central devolveu.
-- `saidas/`: resultados do tratamento e da visualização, que alimentam o documento em Quarto.
+- `validacao/`: documento md apresentando validação dos dados adquiridos com os apresentados pelo Boletim Focus do Banco Central.
 
 ## 4. Metodologia de comparação
 
@@ -89,7 +94,7 @@ Comparação entre as divulgações de 6 e 13 de novembro de 2026:
 | Indicador | Referência | Mediana anterior | Mediana atual | Variação | Tendência |
 |---|---|---:|---:|---:|---|
 | IPCA | 2026 | 5,2195% | 5,1082% | −0,1113 p.p. | caiu |
-| Selic | R8/2026 | 13,75% | 13,75% | 0,0000 p.p. | estável |
+| Selic | 2026 | 13,75% | 13,75% | 0,0000 p.p. | estável |
 | PIB Total | 2026 | 1,7546% | 1,7215% | −0,0331 p.p. | estável |
 | Câmbio | 2026 | R$ 5,3500 | R$ 5,4000 | +R$ 0,0500 | subiu |
 
@@ -110,9 +115,26 @@ Evolução semanal das expectativas (últimos 180 dias, última divulgação de 
 
 ## 6. Validação
 
-A lógica foi testada com semanas passadas, usando `data_corte <- "2026-10-23"`. Na comparação entre 16 e 23 de outubro de 2026, o IPCA 2026 passou de 5,2190% para 5,1891% (variação de −0,0299 p.p., classificada como estável), valores iguais aos da primeira versão do projeto. Nessa data, a reunião da Selic escolhida foi a `R7/2026`.
+Foram realizados testes para verificar a confiabilidade dos resultados e o funcionamento do programa em diferentes situações.
 
-A conferência dos números com o site do Banco Central será feita na etapa de validação do projeto.
+### 6.1. Procedimentos de validação
+
+A validação incluiu os seguintes procedimentos:
+
+- **Conferência com o Banco Central:** comparação das medianas calculadas pelo script com os valores publicados no Sistema Expectativas de Mercado do BCB, utilizando os mesmos indicadores, períodos de referência e filtros.
+- **Teste de datas de corte:** verificação de que o programa identifica corretamente as últimas divulgações semanais disponíveis, inclusive quando a data de corte não corresponde a uma sexta-feira.
+- **Teste do critério de classificação:** utilização de dados simulados para verificar os limites de variação de ±0,05 p.p. e a classificação das expectativas como "subiu", "caiu" ou "estável".
+- **Teste de ausência de dados:** verificação do comportamento do programa quando não existem divulgações suficientes para realizar uma comparação.
+
+### 6.2. Resultados
+
+Os testes permitiram identificar e corrigir um problema no tratamento da Selic quando não havia reuniões do Copom disponíveis para a data de corte.
+
+De modo geral, os procedimentos permitiram verificar o funcionamento das principais regras do programa e sua capacidade de lidar com diferentes situações, inclusive casos em que não é possível realizar uma comparação.
+
+### 6.3. Documentação complementar
+
+Os procedimentos detalhados, resultados, evidências e limitações dos testes estão disponíveis no arquivo [`secao_validacao.md`](validacao/secao_validacao.md).
 
 ## 7. Requisitos e como executar
 
@@ -161,13 +183,14 @@ O projeto foi construído de forma incremental, conforme a proposta inicial:
 2. **Coleta e exploração:** coleta via `rbcb` e verificação da estrutura dos dados.
 3. **Tratamento e comparação:** variação semanal com `lag()` e classificação em subiu, caiu ou estável.
 4. **Texto automático e publicação:** frases com `glue()` e boletim em Quarto, com tabela e gráficos. PIB Total e Câmbio foram incorporados à versão inicial, que tinha só IPCA e Selic.
-5. **Validação e entrega:** conferência dos números com o site do Banco Central, tutorial reprodutível e apresentação (em andamento).
+5. **Validação e entrega:** conferência dos números com o site do Banco Central, tutorial reprodutível e apresentação.
 
 ## 10. Limitações
 
-- Os limites de estabilidade (0,05 p.p. e R$ 0,02) são provisórios e podem ser revistos após a validação metodológica.
-- A comparação cobre apenas a expectativa anual de 2026 (e a próxima reunião do Copom, no caso da Selic).
-- A conferência dos números com as publicações oficiais do Banco Central, o tutorial e a apresentação final dependem da última etapa.
+- A comparação cobre apenas a expectativa anual de 2026. Outros horizontes de projeção não são analisados.
+- O aviso compara apenas as medianas das expectativas, sem avaliar dispersão ou os motivos das mudanças. Não há interpretação causal nem previsão própria.
+- A conferência com o Banco Central cobriu as semanas testadas (vide `secao_validacao.md`). Outras semanas não foram verificadas individualmente.
+- Se as duas últimas divulgações estiverem a mais de 10 dias uma da outra, o script não faz a comparação e apenas emite um aviso.
 
 ## 11. Referências
 

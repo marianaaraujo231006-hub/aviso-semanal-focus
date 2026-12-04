@@ -33,7 +33,7 @@ comparar_semanas <- function(dados, nome_indicador, referencia,
   if (!is.null(data_max)) {
     dados <- dados |> filter(Data <= as.Date(data_max))
   }
-
+  
   duas_semanas <- dados |>
     mutate(Semana = format(Data, "%G-%V")) |>
     group_by(Semana) |>

@@ -48,11 +48,12 @@ nomes_arquivo <- c("IPCA" = "ipca", "Selic" = "selic",
 
 filtrar_base <- function(indicador, referencia) {
   base <- bases_brutas[[indicador]]
-  if (indicador == "Selic") {
-    base |> filter(Reuniao == referencia, baseCalculo == 0)
-  } else {
-    base |> filter(as.character(DataReferencia) == referencia, baseCalculo == 0)
-  }
+
+  base |>
+    filter(
+      as.character(DataReferencia) == as.character(referencia),
+      baseCalculo == 0
+    )
 }
 
 dir.create("saidas", showWarnings = FALSE)
@@ -64,7 +65,7 @@ for (i in seq_len(nrow(comparacao))) {
   serie <- filtrar_base(linha$Indicador, linha$Referencia) |>
     serie_semanal(data_max = linha$Data_atual)
 
-  rotulo_ref <- ifelse(linha$Indicador == "Selic", "Reunião:", "Referência:")
+ rotulo_ref <- "Referência:"
 
   grafico <- grafico_evolucao(
     serie,

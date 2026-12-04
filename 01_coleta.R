@@ -1,7 +1,7 @@
 library(rbcb)
 library(dplyr)
 
-data_inicio <- "2026-01-01"
+data_inicio <- NULL
 
 dir.create("dados", showWarnings = FALSE)
 
@@ -9,7 +9,7 @@ consultas <- list(
   ipca   = list(type = "annual", indic = "IPCA"),
   pib    = list(type = "annual", indic = "PIB Total"),
   cambio = list(type = "annual", indic = "C\u00e2mbio"),
-  selic  = list(type = "selic")
+  selic = list(type = "annual", indic = "Selic")
 )
 
 coletar <- function(consulta) {
