@@ -42,6 +42,7 @@ cat("::: {.panel-tabset}\n\n")
 for (indicador in comparacao$Indicador) {
   cat("### ", indicador, "\n\n", sep = "")
   cat("![](", arquivo_grafico(indicador), "){width=100%}\n\n", sep = "")
+    cat("![](", arquivo_grafico_faixa(indicador), "){width=100%}\n\n", sep = "")
 }
 cat(":::\n")
 ```
