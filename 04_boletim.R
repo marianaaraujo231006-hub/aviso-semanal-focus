@@ -25,23 +25,37 @@ fmt_br <- function(x, casas = 2, sinal = FALSE) {
 fmt_data <- function(x) format(x, "%d/%m/%Y")
 
 gerar_frase_indicador <- function(linha) {
-  casas  <- ifelse(linha$Indicador == "Selic", 2, 4)
+  casas   <- ifelse(linha$Indicador %in% c("Selic", "Câmbio"), 2, 4)
   eh_taxa <- linha$Unidade == "%"
-
-  ref <- ifelse(linha$Indicador == "Selic",
-                paste("reunião", linha$Referencia),
-                paste("ref.", linha$Referencia))
+  ref     <- paste("ref.", linha$Referencia)
 
   valor <- function(x) {
     if (eh_taxa) paste0(fmt_br(x, casas), "%") else paste("R$", fmt_br(x, casas))
   }
-  unidade_variacao <- if (eh_taxa) "p.p." else "R$"
 
-  tendencia <- switch(linha$Tendencia,
-    "subiu" = "apresentou alta",
-    "caiu"  = "apresentou queda",
-    "manteve-se estável"
-  )
+  variacao <- function(x) {
+    if (eh_taxa) {
+      paste(fmt_br(x, casas, sinal = TRUE), "p.p.")
+    } else {
+      sinal <- if (x > 0) "+" else if (x < 0) "-" else ""
+      paste0(sinal, "R$ ", fmt_br(abs(x), 2))
+    }
+  }
+
+  ant     <- valor(linha$Mediana_anterior)
+  atu     <- valor(linha$Mediana_atual)
+  var_txt <- variacao(linha$Variacao)
+
+  movimento <- if (linha$Variacao == 0) {
+    glue("manteve-se em {atu}")
+  } else {
+    verbo <- switch(linha$Tendencia,
+      "subiu" = "apresentou alta",
+      "caiu"  = "apresentou queda",
+      "manteve-se estável"
+    )
+    glue("{verbo}, passando de {ant} para {atu} ({var_txt})")
+  }
 
   respondentes <- if (linha$Variacao_respondentes == 0) {
     glue("permaneceu em {linha$Respondentes_atual}")
@@ -49,12 +63,15 @@ gerar_frase_indicador <- function(linha) {
     glue("passou de {linha$Respondentes_anterior} para {linha$Respondentes_atual}")
   }
 
+  acumulado <- if (!is.null(linha$Variacao_acum) && !is.na(linha$Variacao_acum)) {
+    glue(" Em quatro semanas (desde {fmt_data(linha$Data_base)}), ",
+         "a mediana variou {variacao(linha$Variacao_acum)}.")
+  } else ""
+
   as.character(glue(
     "{linha$Indicador} ({ref}): entre {fmt_data(linha$Data_anterior)} e ",
-    "{fmt_data(linha$Data_atual)}, a mediana das expectativas {tendencia}, ",
-    "passando de {valor(linha$Mediana_anterior)} para {valor(linha$Mediana_atual)} ",
-    "({fmt_br(linha$Variacao, casas, sinal = TRUE)} {unidade_variacao}). ",
-    "O número de respondentes {respondentes}."
+    "{fmt_data(linha$Data_atual)}, a mediana das expectativas {movimento}. ",
+    "O número de respondentes {respondentes}.{acumulado}"
   ))
 }
 

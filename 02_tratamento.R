@@ -35,6 +35,21 @@ tabela_comparativa <- bind_rows(
                    data_corte, limiar_cambio, unidade = "R$/US$")
 )
 
+bases_filtradas <- list(
+  "IPCA"      = filtrar_anual(ipca_raw),
+  "Selic"     = filtrar_anual(selic_raw),
+  "PIB Total" = filtrar_anual(pib_raw),
+  "Câmbio"    = filtrar_anual(cambio_raw)
+)
+
+acumulado <- bind_rows(lapply(seq_len(nrow(tabela_comparativa)), function(i) {
+  ind <- tabela_comparativa$Indicador[i]
+  variacao_acumulada(bases_filtradas[[ind]], tabela_comparativa$Data_atual[i]) |>
+    mutate(Indicador = ind)
+}))
+
+tabela_comparativa <- left_join(tabela_comparativa, acumulado, by = "Indicador")
+
 print(as.data.frame(tabela_comparativa))
 
 dir.create("saidas", showWarnings = FALSE)

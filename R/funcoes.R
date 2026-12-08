@@ -131,7 +131,8 @@ ler_comparacao <- function(arquivo = "saidas/comparacao_semanal.csv") {
       Data_anterior = as.Date(Data_anterior),
       Data_atual    = as.Date(Data_atual),
       Referencia    = as.character(Referencia)
-    )
+    ) |>
+    mutate(across(any_of("Data_base"), as.Date))
 }
 
 arquivo_grafico <- function(indicador) {
@@ -143,7 +144,7 @@ arquivo_grafico <- function(indicador) {
 montar_tabela_gt <- function(comparacao) {
   comparacao |>
     select(Indicador, Referencia, Unidade, Data_anterior, Data_atual,
-           Mediana_anterior, Mediana_atual, Variacao, Tendencia) |>
+           Mediana_anterior, Mediana_atual, Variacao, Variacao_acum, Tendencia) |>
     gt::gt() |>
     gt::tab_header(
       title    = "Aviso Semanal Focus",
@@ -158,10 +159,56 @@ montar_tabela_gt <- function(comparacao) {
       Mediana_anterior = "Mediana anterior",
       Mediana_atual    = "Mediana atual",
       Variacao         = "Variação",
+      Variacao_acum    = "Var. 4 semanas",
       Tendencia        = "Tendência"
     ) |>
     gt::fmt_date(columns = c(Data_anterior, Data_atual),
                  date_style = "day_m_year") |>
-    gt::fmt_number(columns = c(Mediana_anterior, Mediana_atual, Variacao),
-                   decimals = 4, dec_mark = ",", sep_mark = ".")
+    gt::fmt_number(columns = c(Mediana_anterior, Mediana_atual, Variacao,
+                               Variacao_acum),
+                   decimals = 4, dec_mark = ",", sep_mark = ".") |>
+    gt::sub_missing(columns = Variacao_acum, missing_text = "—")
+}
+variacao_acumulada <- function(dados, data_atual, dias = 28) {
+  atual <- dados |>
+    filter(Data == as.Date(data_atual)) |>
+    slice_head(n = 1)
+  base <- dados |>
+    filter(Data <= as.Date(data_atual) - dias) |>
+    slice_max(Data, n = 1, with_ties = FALSE)
+
+  if (nrow(atual) == 0 || nrow(base) == 0) {
+    return(tibble::tibble(Data_base = as.Date(NA),
+                          Mediana_base = NA_real_,
+                          Variacao_acum = NA_real_))
+  }
+  tibble::tibble(Data_base     = base$Data,
+                 Mediana_base  = base$Mediana,
+                 Variacao_acum = round(atual$Mediana - base$Mediana, 4))
+}
+
+grafico_faixa <- function(serie, titulo, subtitulo,
+                          eixo_y = "Mediana da expectativa (%)",
+                          cor_linha = "#1f4e78", cor_faixa = "#9ecae1") {
+  ggplot2::ggplot(serie, ggplot2::aes(x = Data)) +
+    ggplot2::geom_ribbon(ggplot2::aes(ymin = Minimo, ymax = Maximo),
+                         fill = cor_faixa, alpha = 0.5) +
+    ggplot2::geom_line(ggplot2::aes(y = Mediana), linewidth = 1, color = cor_linha) +
+    ggplot2::geom_point(ggplot2::aes(y = Mediana), size = 2.2, color = "#d95f02") +
+    ggplot2::labs(
+      title    = titulo,
+      subtitle = subtitulo,
+      x        = "Data da divulgação",
+      y        = eixo_y,
+      caption  = "Faixa: mínimo e máximo das expectativas. Fonte: Banco Central do Brasil — Relatório Focus"
+    ) +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(
+      plot.title       = ggplot2::element_text(face = "bold"),
+      panel.grid.minor = ggplot2::element_blank()
+    )
+}
+
+arquivo_grafico_faixa <- function(indicador) {
+  sub("grafico_", "grafico_faixa_", arquivo_grafico(indicador))
 }

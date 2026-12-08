@@ -61,11 +61,10 @@ dir.create("saidas", showWarnings = FALSE)
 for (i in seq_len(nrow(comparacao))) {
   linha <- comparacao[i, ]
 
-
   serie <- filtrar_base(linha$Indicador, linha$Referencia) |>
     serie_semanal(data_max = linha$Data_atual)
 
- rotulo_ref <- "Referência:"
+  rotulo_ref <- "Referência:"
 
   grafico <- grafico_evolucao(
     serie,
@@ -78,6 +77,18 @@ for (i in seq_len(nrow(comparacao))) {
   print(grafico)
   ggsave(paste0("saidas/grafico_", nomes_arquivo[[linha$Indicador]], ".png"),
          grafico, width = 8, height = 4.5, dpi = 150)
+
+  grafico_f <- grafico_faixa(
+    serie,
+    titulo    = paste("Dispersão das expectativas —", linha$Indicador),
+    subtitulo = paste(rotulo_ref, linha$Referencia,
+                      "| Última divulgação de cada semana"),
+    eixo_y    = paste0("Mediana da expectativa (", linha$Unidade, ")")
+  )
+
+  print(grafico_f)
+  ggsave(paste0("saidas/grafico_faixa_", nomes_arquivo[[linha$Indicador]], ".png"),
+         grafico_f, width = 8, height = 4.5, dpi = 150)
 }
 
 gtsave(tabela_gt, "saidas/tabela_comparativa.html")
