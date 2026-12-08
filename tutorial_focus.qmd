@@ -1,0 +1,971 @@
+---
+title: "Relatório Focus ao Aviso Semanal"
+subtitle: "Tutorial reproduzível: como comparar as expectativas de mercado do Banco Central semana a semana em R"
+author:
+  - "Grupo do projeto Aviso Semanal Focus — REC3302 Introdução a R (FEA-RP/USP)"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-title: "Neste tutorial"
+    toc-depth: 3
+    number-sections: true
+    code-fold: false
+    embed-resources: true
+lang: pt-BR
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+# Este arquivo deve ficar na raiz do projeto (ao lado de dados/, R/ e saidas/).
+# Se for incorporado a uma pasta como cap/, descomente a linha abaixo:
+# knitr::opts_knit$set(root.dir = normalizePath(".."))
+options(width = 100, digits = 7)
+```
+
+Todos os dias úteis, o Banco Central do Brasil recebe projeções de dezenas de instituições financeiras para a inflação, os juros, o crescimento e o câmbio, e o conjunto de projeções muda um pouco a cada dia. Este tutorial mostra como transformar esse fluxo de dados em um **aviso curto** que responde a uma única pergunta:
+
+> **O que mudou nas expectativas do mercado desta semana em relação à semana anterior?**
+
+O produto é o *Aviso Semanal Focus*: uma tabela comparativa, gráficos de evolução e um texto gerado automaticamente. O foco do tutorial, porém, não é o aviso em si, e sim **as operações com dados que o tornam possível** e que raramente aparecem em materiais introdutórios: trabalhar com datas e semanas, escolher a observação certa em uma série diária, comparar períodos com `lag()`, classificar variações com um critério explícito, gerar texto com `glue()` e validar o resultado contra a fonte oficial.
+
+::: {.callout-note title="Objetivos do tutorial"}
+Ao final, você deverá ser capaz de:
+
+- explicar o que são as expectativas do Focus e por que o Banco Central as acompanha;
+- identificar a fonte oficial dos dados e obtê-los com o pacote `rbcb`;
+- ler a estrutura da base e explicar o significado de cada coluna, inclusive `DataReferencia` e `baseCalculo`;
+- reproduzir, passo a passo, a comparação entre as duas últimas semanas de um indicador;
+- explicar como foram construídas as variáveis `Variacao`, `Tendencia`, `Limiar` e `Variacao_acum`;
+- gerar tabela, gráficos e texto automático a partir da tabela de comparação;
+- interpretar o resultado com cautela, sabendo o que ele **não** diz;
+- validar o resultado e testar situações de borda;
+- adaptar a rotina para outro ano de referência, outra data de corte ou outro indicador.
+:::
+
+## Como usar este tutorial {#sec-como-usar}
+
+### O que você precisa
+
+- **R** (versão 4.1 ou superior, por causa do pipe nativo `|>`) e **RStudio** ou **Positron**;
+- o **repositório do projeto** baixado e aberto como projeto (a pasta que contém `dados/`, `R/` e `saidas/`);
+- os pacotes abaixo, instalados uma única vez no Console:
+
+```r
+install.packages(c("rbcb", "dplyr", "tidyr", "ggplot2", "glue", "gt", "knitr"))
+```
+
+O pacote `rbcb` só é necessário para **coletar** dados novos (@sec-coleta). Todo o resto do tutorial roda offline com os arquivos que já estão em `dados/`. O pacote `gt` só é necessário para a tabela formatada do boletim; neste tutorial as tabelas usam `knitr::kable()`.
+
+### Como o projeto está organizado
+
+```{mermaid}
+%%| echo: false
+flowchart LR
+    A["Banco Central<br/>Sistema Expectativas de Mercado"] -->|"01_coleta.R<br/>(rbcb)"| B["dados/*.csv<br/>bases brutas"]
+    B -->|"02_tratamento.R<br/>R/funcoes.R"| C["saidas/comparacao_semanal.csv"]
+    C -->|"03_visualizacao.R"| D["tabela e gráficos<br/>(saidas/)"]
+    C -->|"04_boletim.R<br/>(glue)"| E["texto automático"]
+    D --> F["boletim_focus.qmd"]
+    E --> F
+    F --> G["boletim_focus.html"]
+```
+
+Cada seta é uma etapa do tutorial. A lógica segue o encadeamento que orienta a disciplina: **problema → dados → estrutura → variáveis → análise → validação → tutorial**.
+
+::: {.callout-tip title="Execute o código enquanto lê"}
+Leia cada bloco, **tente prever o resultado** e só então execute. Se o resultado for diferente do que você previu, esse é o ponto em que há algo a aprender.
+:::
+
+### Onde cada critério de um bom tutorial é atendido
+
+| Critério | Onde está neste tutorial |
+|---|---|
+| Compreender o problema | @sec-problema |
+| Identificar a fonte dos dados | @sec-fonte |
+| Obter os dados | @sec-coleta |
+| Compreender a estrutura | @sec-estrutura |
+| Reproduzir as etapas de tratamento | @sec-tratamento |
+| Compreender a construção das variáveis | @sec-variaveis |
+| Executar a análise | @sec-analise e @sec-comunicacao |
+| Interpretar os resultados | @sec-interpretacao |
+| Validar | @sec-validacao |
+| Adaptar para problemas semelhantes | @sec-adaptacao |
+
+## O problema econômico {#sec-problema}
+
+### Por que expectativas importam
+
+Decisões econômicas dependem do que as pessoas e as empresas **esperam** que aconteça: quanto vai custar o dólar, qual será a inflação, se os juros vão subir. Para um banco central que adota **metas de inflação**, essas expectativas têm um papel duplo. Elas servem como termômetro (se o mercado espera inflação acima da meta, a política monetária pode estar perdendo credibilidade) e também influenciam o próprio resultado, porque salários, contratos e preços são formados olhando para a frente.
+
+Por isso o Banco Central pesquisa semanalmente as projeções de instituições financeiras e publica o resumo no **Relatório de Mercado Focus**.
+
+### O que o Focus entrega e o que falta
+
+O Focus reúne centenas de números: vários indicadores, vários anos à frente, várias estatísticas. Quem quer apenas saber **o que mudou desde a semana passada** precisa filtrar, comparar e decidir o que merece destaque. Essa é a necessidade que o projeto atende.
+
+::: {.callout-important title="A pergunta de investigação"}
+**Quais foram as principais mudanças nas expectativas do mercado para os indicadores macroeconômicos brasileiros na última semana?**
+:::
+
+### Decisões de escopo
+
+Antes de escrever código, o grupo precisou tomar decisões que determinam todo o restante. Registrá-las evita que o código "decida" por você sem que você perceba.
+
+| Decisão | Escolha do projeto | Por quê |
+|---|---|---|
+| Indicadores | IPCA, Selic, PIB Total e Câmbio | Cobrem preços, juros, atividade e setor externo. |
+| Horizonte | Expectativa **anual** para o ano de referência (parâmetro `ano_ref`) | É a série mais divulgada e a mais simples de comparar. |
+| Estatística | **Mediana** das respostas | Já vem calculada pelo Banco Central e é menos sensível a respostas extremas do que a média. |
+| Comparação | Última divulgação de cada uma das duas semanas mais recentes | Responde "o que mudou desde a semana passada". |
+| Critério de mudança | Limite de estabilidade: 0,05 p.p. (taxas) e R$ 0,02 (câmbio) | Evita chamar de "alta" ou "queda" oscilações insignificantes. |
+| Base de cálculo | `baseCalculo == 0` | Mantém todas as comparações na mesma base (@sec-estrutura). |
+
+::: {.callout-warning title="O aviso não é uma previsão"}
+O aviso **organiza e compara** expectativas já divulgadas. Ele não estima modelos, não faz previsões próprias e não explica por que as expectativas mudaram. Esses limites reaparecem na @sec-interpretacao.
+:::
+
+## A fonte dos dados {#sec-fonte}
+
+Os dados vêm do **Sistema Expectativas de Mercado**, do Banco Central do Brasil. O Banco Central o disponibiliza em três formas:
+
+1. o **Relatório Focus**, em PDF, publicado semanalmente (às segundas-feiras);
+2. uma **consulta de séries consolidadas** no site do Banco Central, para consultas pontuais;
+3. uma **API aberta** (padrão OData) no portal de dados abertos, que devolve as estatísticas diárias de cada indicador. É a que usamos.
+
+O portal de dados abertos organiza a API em conjuntos separados: expectativas mensais, trimestrais, **anuais**, para a **Selic por reunião do Copom**, para inflação em 12 meses, entre outros, além dos rankings Top 5. Neste projeto usamos o conjunto de expectativas **anuais**.
+
+O pacote **`rbcb`** é uma camada de conveniência sobre essa API: em vez de montar a URL e interpretar o JSON, chamamos `get_market_expectations()` e recebemos um data frame.
+
+::: {.callout-note title="Fontes oficiais, para consultar sempre que houver dúvida"}
+- Portal de dados abertos do Banco Central: conjunto *Expectativas de Mercado* (`dadosabertos.bcb.gov.br`).
+- Sistema Expectativas de Mercado e Relatório Focus, no site do Banco Central (`bcb.gov.br`).
+- Documentação do pacote `rbcb`: `?rbcb::get_market_expectations` no Console.
+:::
+
+## Obtendo os dados {#sec-coleta}
+
+A coleta está no `01_coleta.R`. Ela é a única etapa que precisa de internet. Vale entender cada parte, porque os mesmos elementos servem para qualquer coleta via API.
+
+```r
+library(rbcb)
+library(dplyr)
+
+data_inicio <- NULL   # NULL = traz toda a história disponível
+
+consultas <- list(
+  ipca   = list(type = "annual", indic = "IPCA"),
+  pib    = list(type = "annual", indic = "PIB Total"),
+  cambio = list(type = "annual", indic = "C\u00e2mbio"),
+  selic  = list(type = "annual", indic = "Selic")
+)
+
+coletar <- function(consulta) {
+  args <- c(consulta, list(start_date = data_inicio))
+  do.call(get_market_expectations, args)
+}
+```
+
+O que cada elemento faz:
+
+- `type = "annual"` escolhe o conjunto de expectativas **anuais**; `indic` escolhe o indicador pelo nome que o Banco Central usa;
+- `list()` guarda as consultas como **dados**, em vez de repetir quatro chamadas quase iguais. Para incluir outro indicador, basta acrescentar um item à lista (@sec-adaptacao);
+- `do.call()` chama a função com os argumentos guardados na lista;
+- `"C\u00e2mbio"` usa o código Unicode do "â". Isso evita que o nome quebre em computadores com configuração de acentuação diferente.
+
+Depois a rotina percorre a lista e grava um arquivo por indicador:
+
+```r
+dir.create("dados", showWarnings = FALSE)
+
+for (nome in names(consultas)) {
+  arquivo <- file.path("dados", paste0(nome, "_raw.csv"))
+
+  dados <- tryCatch(
+    coletar(consultas[[nome]]),
+    error = function(e) {
+      warning("Falha ao coletar '", nome, "': ", conditionMessage(e), call. = FALSE)
+      NULL
+    }
+  )
+
+  if (is.null(dados) || nrow(dados) == 0) {
+    warning("'", nome, "': sem dados coletados. Arquivo anterior mantido.", call. = FALSE)
+    next
+  }
+
+  write.csv(dados, arquivo, row.names = FALSE)
+  message(nome, ": ", nrow(dados), " linhas | última divulgação: ", max(as.Date(dados$Data)))
+}
+```
+
+::: {.callout-important title="Dois cuidados de reprodutibilidade"}
+1. **`tryCatch()` protege o que você já tem.** Se a coleta falhar (internet fora do ar, mudança na API), o arquivo antigo é mantido em vez de ser sobrescrito por um arquivo vazio.
+2. **Os dados brutos ficam intocados.** Nenhuma limpeza é feita aqui; todo tratamento acontece depois, em código, a partir de `dados/*_raw.csv`. Assim qualquer pessoa pode refazer o caminho dos dados brutos até o resultado.
+:::
+
+::: {.callout-tip title="Sem internet ou sem o `rbcb`?"}
+O repositório já traz os quatro arquivos em `dados/`. Pule esta seção e siga para a @sec-estrutura: tudo funciona com eles. A última divulgação disponível nesses arquivos é a data mostrada na próxima seção.
+:::
+
+## A estrutura da base {#sec-estrutura}
+
+Antes de qualquer cálculo, precisamos entender **o que cada linha representa**. Vamos importar a base do IPCA e inspecioná-la.
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(glue)
+
+ipca_raw <- read.csv("dados/ipca_raw.csv")
+glimpse(ipca_raw)
+```
+
+O `read.csv()` leu a coluna `Data` como texto. Precisamos convertê-la em data para poder ordenar, subtrair e extrair semanas:
+
+```{r}
+ipca_raw <- ipca_raw |> mutate(Data = as.Date(Data))
+class(ipca_raw$Data)
+```
+
+O projeto guarda essas duas operações na função `ler_base()`, do arquivo `R/funcoes.R`, para não repeti-las em cada script. Vamos carregá-la:
+
+```{r}
+source("R/funcoes.R")
+ipca_raw <- ler_base("dados/ipca_raw.csv")
+```
+
+### Dicionário de dados
+
+| Coluna | O que é |
+|---|---|
+| `Indicador` | Nome do indicador (por exemplo, `IPCA`). |
+| `IndicadorDetalhe` | Detalhamento do indicador. Vem vazia (`NA`) nesta base e **não é usada**. |
+| `Data` | Data em que as estatísticas foram calculadas. A API traz **uma linha por dia útil**, não por semana. |
+| `DataReferencia` | **Período projetado**: aqui, o ano para o qual a expectativa foi feita. |
+| `Media`, `Mediana` | Média e mediana das projeções recebidas. |
+| `DesvioPadrao` | Desvio padrão das projeções: mede o desacordo entre as instituições. |
+| `Minimo`, `Maximo` | Menor e maior projeção entre as respondentes. |
+| `numeroRespondentes` | Quantas instituições responderam na base de cálculo. |
+| `baseCalculo` | Janela de respostas usada no cálculo (explicada abaixo). |
+
+### Três ideias que a tabela não deixa óbvias
+
+**1. `Data` e `DataReferencia` são coisas diferentes.** Em uma mesma data há várias linhas, uma para cada ano projetado:
+
+```{r}
+ipca_raw |>
+  filter(Data == max(Data), baseCalculo == 0) |>
+  select(Data, DataReferencia, Mediana, numeroRespondentes) |>
+  head(6)
+```
+
+Em novembro de 2026 existem expectativas para 2026, 2027, 2028... Se você não filtrar o ano de referência, vai misturar projeções para períodos diferentes. É por isso que o projeto tem o parâmetro `ano_ref`.
+
+**2. `baseCalculo` aparece em duas versões.** O próprio Relatório Focus mostra o número de respondentes "nos últimos 30 dias" e "nos últimos 5 dias úteis". Isso corresponde aos dois valores da coluna. Veja na prática:
+
+```{r}
+ipca_raw |>
+  filter(Data == max(Data), DataReferencia == 2026) |>
+  select(Data, baseCalculo, Mediana, numeroRespondentes)
+```
+
+A base `1` tem **menos respondentes**, porque considera uma janela mais curta. O projeto usa sempre `baseCalculo == 0` para que todas as comparações sejam feitas **sobre a mesma base**. Misturar as duas bases criaria "mudanças" que são apenas efeito da janela.
+
+::: {.callout-note title="Confirme na documentação"}
+A correspondência entre os valores `0` e `1` e as janelas do Relatório Focus foi inferida do formato do relatório e confirmada pelo número de respondentes na base. Para citá-la em um trabalho, confira o texto na documentação do conjunto de dados no portal de dados abertos.
+:::
+
+**3. O ano de referência pode ser o ano corrente.** Em dezembro de 2026, a expectativa "para 2026" está quase realizada, e as mudanças semanais tendem a ser pequenas. Voltaremos a isso na @sec-interpretacao.
+
+### Verificações de qualidade
+
+Boas práticas de reprodutibilidade pedem que a gente confirme as premissas antes de usá-las. Estas verificações estão no `00_exploracao.R`:
+
+```{r}
+# Há valores faltantes?
+colSums(is.na(ipca_raw))
+
+# Há linhas completamente repetidas?
+sum(duplicated(ipca_raw))
+
+# A chave (Data, DataReferencia, baseCalculo) identifica uma linha única?
+ipca_raw |> count(Data, DataReferencia, baseCalculo) |> filter(n > 1)
+
+# Período coberto
+range(ipca_raw$Data)
+```
+
+Leitura dos resultados:
+
+- `IndicadorDetalhe` é inteiramente `NA`, como já esperávamos;
+- `Minimo` e `Maximo` têm `NA` apenas nos primeiros anos da série (até 2001), e `numeroRespondentes` tem `NA` nas divulgações mais antigas (até 2013 no IPCA e até 2017 nos demais indicadores). Nas divulgações recentes, nenhuma dessas colunas tem valores faltantes, então **não afetam o aviso**. Se você estender a análise para o passado distante, lembre-se de que `Variacao_respondentes` será `NA` nesses casos;
+- não há linhas repetidas;
+- **a combinação `Data` + `DataReferencia` + `baseCalculo` identifica uma linha única.** Depois de fixar o ano e a base, temos **uma observação por dia**.
+
+::: {.callout-warning title="O arquivo não está ordenado por data"}
+Olhe de novo o `glimpse()`: as primeiras linhas são de janeiro de 2018, embora a série comece em 2000. **Nunca suponha que os dados vêm ordenados.** Por isso as funções do projeto ordenam explicitamente (`arrange(Data)`) ou escolhem a linha por data (`slice_max()`), em vez de confiar na posição das linhas.
+:::
+
+## O tratamento, passo a passo {#sec-tratamento}
+
+Esta é a parte central. Vamos reproduzir manualmente, para o IPCA, a comparação que o `02_tratamento.R` faz para todos os indicadores. Depois verificaremos que a função do projeto dá o mesmo resultado.
+
+### Passo 1: fixar o ano de referência e a base
+
+```{r}
+ano_ref <- 2026
+
+ipca_2026 <- ipca_raw |>
+  filter(as.character(DataReferencia) == as.character(ano_ref),
+         baseCalculo == 0)
+
+nrow(ipca_2026)
+```
+
+Usamos `as.character()` nos dois lados da comparação porque o tipo da coluna `DataReferencia` pode variar conforme a fonte (número ou texto). Comparar sempre como texto evita erros silenciosos.
+
+### Passo 2: transformar datas em semanas
+
+A API traz um valor por dia útil, mas queremos comparar **semanas**. Precisamos de um identificador de semana. O formato `"%G-%V"` devolve o **ano e o número da semana ISO** (a semana começa na segunda-feira):
+
+```{r}
+format(as.Date("2026-11-19"), "%G-%V")
+format(as.Date("2026-11-27"), "%G-%V")
+```
+
+::: {.callout-warning title="Por que `%G`, e não `%Y`?"}
+`%Y` é o ano do calendário; `%G` é o **ano da semana ISO**. Nos primeiros e últimos dias do ano as duas coisas podem diferir (o dia 1º de janeiro pode pertencer à última semana ISO do ano anterior). Usar `%Y-%V` produziria identificadores errados nessas datas.
+:::
+
+### Passo 3: escolher a última divulgação de cada semana
+
+Poderíamos pegar "a sexta-feira de cada semana". O projeto faz diferente, e há uma razão concreta nos dados. Veja a semana de 16 a 27 de novembro de 2026:
+
+```{r}
+dias <- seq(as.Date("2026-11-16"), as.Date("2026-11-27"), by = "day")
+dias_uteis <- dias[format(dias, "%u") %in% as.character(1:5)]   # %u: 1 = segunda ... 7 = domingo
+
+# dias úteis do calendário que NÃO aparecem na base
+setdiff(as.character(dias_uteis), as.character(ipca_2026$Data))
+```
+
+Falta o dia **20 de novembro de 2026**, uma sexta-feira que é feriado nacional (Consciência Negra). Se o código buscasse "a sexta-feira", essa semana ficaria sem observação. Escolher a **última data disponível dentro de cada semana** resolve o problema, e nesse caso a divulgação da semana é a de quinta-feira, dia 19:
+
+```{r}
+ultima_por_semana <- ipca_2026 |>
+  mutate(Semana = format(Data, "%G-%V")) |>
+  group_by(Semana) |>
+  slice_max(Data, n = 1, with_ties = FALSE) |>
+  ungroup() |>
+  arrange(Data)
+
+ultima_por_semana |>
+  select(Semana, Data, Mediana, numeroRespondentes) |>
+  tail(5)
+```
+
+Cada peça tem uma função:
+
+- `group_by(Semana)` faz o próximo comando valer **dentro de cada semana**;
+- `slice_max(Data, n = 1)` fica com a linha de maior data (a mais recente) em cada grupo;
+- `with_ties = FALSE` garante exatamente uma linha por semana, mesmo que haja empate;
+- `ungroup()` desfaz o agrupamento, para que operações seguintes não fiquem presas a ele.
+
+### Passo 4: ficar com as duas semanas mais recentes
+
+```{r}
+duas_semanas <- ultima_por_semana |> slice_tail(n = 2)
+duas_semanas |> select(Semana, Data, Mediana, numeroRespondentes)
+```
+
+### Passo 5: conferir se as duas divulgações são consecutivas
+
+E se o Banco Central tivesse ficado uma semana sem divulgar, ou se a base tivesse um buraco? Comparar duas datas distantes e chamar o resultado de "variação semanal" seria enganoso. O projeto impõe uma regra: as duas datas devem estar **a no máximo 10 dias** uma da outra.
+
+```{r}
+dias_entre <- as.numeric(diff(duas_semanas$Data))
+dias_entre
+dias_entre <= 10
+```
+
+Aqui são 8 dias (19/11 e 27/11), por causa do feriado. O limite de 10 dias foi escolhido para acomodar semanas com feriado, mas barrar buracos maiores.
+
+### Passo 6: calcular a variação com `lag()`
+
+`lag()` devolve o valor da linha **anterior**. Veja primeiro com números simples:
+
+```{r}
+x <- c(5.15, 5.17, 5.20)
+lag(x)
+x - lag(x)
+```
+
+Aplicando às medianas das duas semanas:
+
+```{r}
+comparacao_ipca <- duas_semanas |>
+  mutate(
+    Data_anterior    = lag(Data),
+    Mediana_anterior = lag(Mediana),
+    Variacao         = round(Mediana - Mediana_anterior, 4)
+  ) |>
+  slice_tail(n = 1)
+
+comparacao_ipca |> select(Data_anterior, Data, Mediana_anterior, Mediana, Variacao)
+```
+
+**Variação = mediana atual − mediana anterior.** Em taxas como o IPCA, o resultado está em **pontos percentuais (p.p.)**; no câmbio, em reais por dólar.
+
+### Passo 7: classificar a variação
+
+Um número como `0,021` não diz se a mudança importa. Precisamos de uma regra de decisão explícita: o **limite de estabilidade** (`limiar`).
+
+```{r}
+limiar <- 0.05
+
+comparacao_ipca <- comparacao_ipca |>
+  mutate(
+    Tendencia = case_when(
+      Variacao >  limiar ~ "subiu",
+      Variacao < -limiar ~ "caiu",
+      TRUE               ~ "estável"
+    )
+  )
+
+comparacao_ipca$Tendencia
+```
+
+`case_when()` testa as condições **em ordem** e usa a primeira que for verdadeira. O `TRUE ~ "estável"` final funciona como "em qualquer outro caso".
+
+::: {.callout-important title="Por que o `round(..., 4)` do Passo 6 é indispensável"}
+Computadores guardam números decimais de forma aproximada. Veja o que acontece com uma variação que, na régua da matemática, vale exatamente 0,05:
+
+```{r}
+variacao_bruta <- 13.75 - 13.70
+sprintf("%.20f", variacao_bruta)   # o valor guardado de fato
+variacao_bruta > 0.05              # sem arredondar: "subiu"
+round(variacao_bruta, 4) > 0.05    # arredondando: não passa do limite
+```
+
+Sem o arredondamento, uma variação de exatamente 0,05 p.p. seria classificada como "subiu" por um erro de ponto flutuante. Com o arredondamento a quatro casas, ela é corretamente tratada como "estável". Os limites são **estritos**: só passa do limite quem é *maior* que ele.
+:::
+
+### Passo 8: acrescentar a variação em quatro semanas
+
+A mudança de uma semana pode ser pequena e esconder uma tendência de mais fôlego. Por isso o projeto também calcula a variação desde a divulgação mais recente que esteja **a pelo menos 28 dias** da data atual:
+
+```{r}
+data_atual <- max(ipca_2026$Data)
+
+base_4s <- ipca_2026 |>
+  filter(Data <= data_atual - 28) |>
+  slice_max(Data, n = 1, with_ties = FALSE)
+
+atual <- ipca_2026 |> filter(Data == data_atual)
+
+c(data_base = format(base_4s$Data),
+  variacao_4_semanas = round(atual$Mediana - base_4s$Mediana, 4))
+```
+
+Esse valor é **informativo**: ele aparece no aviso, mas não é classificado em "subiu/caiu/estável". Esse cálculo está na função `variacao_acumulada()`.
+
+### Passo 9: do passo a passo à função
+
+Fazer isso para quatro indicadores copiando e colando o código seria arriscado: uma correção em um lugar não chegaria aos outros três. Por isso o projeto reúne os passos 2 a 7 na função `comparar_semanas()`, em `R/funcoes.R`. Ela também devolve avisos em vez de um resultado errado quando a comparação não é possível (@sec-validacao).
+
+```{r}
+resultado_funcao <- comparar_semanas(ipca_2026, "IPCA", ano_ref, limiar = 0.05)
+resultado_funcao |> select(Indicador, Data_anterior, Data_atual, Mediana_anterior,
+                           Mediana_atual, Variacao, Tendencia)
+```
+
+Agora a conferência mais importante deste tutorial: **o resultado manual e o da função precisam coincidir**.
+
+```{r}
+stopifnot(
+  isTRUE(all.equal(resultado_funcao$Variacao,      comparacao_ipca$Variacao)),
+  identical(resultado_funcao$Tendencia,            comparacao_ipca$Tendencia),
+  identical(resultado_funcao$Data_anterior,        comparacao_ipca$Data_anterior)
+)
+"Passo a passo manual e função do projeto coincidem."
+```
+
+`stopifnot()` não imprime nada quando tudo está certo e interrompe a execução com uma mensagem quando algo está errado. É uma forma barata de transformar uma suposição em um teste.
+
+## As variáveis construídas {#sec-variaveis}
+
+A tabela final do projeto (`saidas/comparacao_semanal.csv`) mistura variáveis que vieram da fonte e variáveis que o grupo **construiu**. Distinguir as duas coisas é essencial para quem for adaptar a rotina.
+
+| Variável | Origem | Como é construída |
+|---|---|---|
+| `Indicador`, `Referencia`, `Unidade` | Definida pelo projeto | Nome, ano projetado e unidade (`%` ou `R$/US$`). |
+| `Limiar` | Parâmetro | 0,05 para taxas (`limiar_taxas`); 0,02 para câmbio (`limiar_cambio`). |
+| `Data_atual`, `Data_anterior` | Derivada de `Data` | Última divulgação das duas semanas mais recentes (passos 3 e 4). |
+| `Mediana_atual`, `Mediana_anterior` | Fonte (`Mediana`) | Mediana nas duas datas; a anterior vem de `lag()`. |
+| `Variacao` | Construída | `round(Mediana_atual - Mediana_anterior, 4)`. |
+| `Tendencia` | Construída | `subiu`, `caiu` ou `estável`, comparando `Variacao` com `Limiar`. |
+| `Respondentes_atual`, `Respondentes_anterior` | Fonte (`numeroRespondentes`) | Número de respondentes nas duas datas. |
+| `Variacao_respondentes` | Construída | Respondentes atuais menos anteriores. |
+| `Data_base`, `Mediana_base`, `Variacao_acum` | Construídas | Variação desde a divulgação a 28 dias ou mais (passo 8). |
+
+### Por que limites diferentes para taxas e câmbio?
+
+O limite precisa ter **a mesma ordem de grandeza da variável**. Uma mudança de 0,05 em uma taxa é 0,05 ponto percentual, algo como "meia centésima" da escala; já 0,05 no câmbio é R$ 0,05 por dólar, pouco menos de 1% de R$ 5,60. Por isso o câmbio tem um limite próprio, de R$ 0,02.
+
+### Por que 0,05 p.p. também para a Selic?
+
+A Selic é alterada pelo Copom em passos típicos de 0,25 p.p. Um limite de 0,05 faz com que a mudança de um passo na mediana das expectativas seja sempre classificada como "subiu" ou "caiu", e o limite só absorve oscilações pequenas. Elevar o limite para 0,25 não funcionaria: como os limites são estritos, uma variação de **exatamente** 0,25 seria "estável", o que contraria o objetivo do aviso.
+
+### Os limites são uma escolha, não uma verdade
+
+Nenhum desses números vem da economia ou do Banco Central; são **decisões do grupo**. Vale ver quanto o resultado depende delas. A tabela abaixo reclassifica a variação da semana com limites diferentes:
+
+```{r}
+bases <- list(
+  "IPCA"      = "dados/ipca_raw.csv",
+  "Selic"     = "dados/selic_raw.csv",
+  "PIB Total" = "dados/pib_raw.csv",
+  "Câmbio"    = "dados/cambio_raw.csv"
+)
+limiares <- c("IPCA" = 0.05, "Selic" = 0.05, "PIB Total" = 0.05, "Câmbio" = 0.02)
+unidades <- c("IPCA" = "%",  "Selic" = "%",  "PIB Total" = "%",  "Câmbio" = "R$/US$")
+
+aviso_focus <- function(ano_ref, data_corte = NULL) {
+  resultados <- lapply(names(bases), function(ind) {
+    dados <- ler_base(bases[[ind]]) |>
+      filter(as.character(DataReferencia) == as.character(ano_ref), baseCalculo == 0)
+
+    comp <- comparar_semanas(dados, ind, ano_ref, data_corte,
+                             limiares[[ind]], unidades[[ind]])
+    if (is.null(comp)) return(NULL)
+
+    bind_cols(comp, variacao_acumulada(dados, comp$Data_atual))
+  })
+  bind_rows(resultados)
+}
+
+comparacao <- aviso_focus(2026)
+```
+
+`aviso_focus()` é uma versão compacta do `02_tratamento.R`: recebe o ano de referência e uma data de corte opcional e devolve a tabela de comparação dos quatro indicadores. (O script do repositório faz o mesmo e grava o resultado em `saidas/comparacao_semanal.csv`.)
+
+```{r}
+limites_teste <- c(0.01, 0.02, 0.05, 0.10, 0.25)
+
+sensibilidade <- bind_rows(lapply(limites_teste, function(l) {
+  comparacao |>
+    transmute(
+      Indicador,
+      `Limite testado` = paste0("limite ", l),
+      Tendencia = case_when(Variacao > l ~ "subiu", Variacao < -l ~ "caiu", TRUE ~ "estável")
+    )
+}))
+
+sensibilidade |>
+  tidyr::pivot_wider(names_from = `Limite testado`, values_from = Tendencia) |>
+  knitr::kable()
+```
+
+(Para esta comparação o mesmo limite é aplicado aos quatro indicadores, inclusive o câmbio, só para mostrar como a classificação reage.)
+
+Leia a tabela com atenção. O **IPCA** (variação de 0,021) só é "subiu" para limites **menores** que 0,021, ou seja, uma folga mínima separa as duas classificações. O **Câmbio** tem variação de exatamente 0,05 e muda de "subiu" para "estável" justamente quando o limite chega a 0,05, a fronteira em que os limites estritos fazem diferença. Quando uma classificação muda com um ajuste tão pequeno no limite, a conclusão é **frágil**, e o texto do aviso deve respeitar isso.
+
+## A análise: tabela e gráficos {#sec-analise}
+
+### A tabela comparativa
+
+```{r}
+comparacao |>
+  transmute(
+    Indicador,
+    `Referência`        = Referencia,
+    `Data anterior`     = format(Data_anterior, "%d/%m/%Y"),
+    `Data atual`        = format(Data_atual, "%d/%m/%Y"),
+    `Mediana anterior`  = Mediana_anterior,
+    `Mediana atual`     = Mediana_atual,
+    `Variação`          = Variacao,
+    `Var. 4 semanas`    = Variacao_acum,
+    `Tendência`         = Tendencia
+  ) |>
+  knitr::kable(digits = 4, align = "lcccrrrrc")
+```
+
+No boletim, a tabela é formatada com o pacote `gt` (função `montar_tabela_gt()`), que permite título, rótulos em português, datas por extenso e vírgula como separador decimal.
+
+### Gráfico de evolução da mediana
+
+Para ver se a variação da semana é um ponto isolado ou parte de um movimento, o boletim mostra a **última divulgação de cada semana** nos últimos 180 dias. A função `serie_semanal()` prepara a série e `grafico_evolucao()` desenha o gráfico:
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+serie_ipca <- serie_semanal(ipca_2026, data_max = max(ipca_2026$Data))
+
+grafico_evolucao(
+  serie_ipca,
+  titulo    = "Evolução semanal das expectativas — IPCA",
+  subtitulo = "Referência: 2026 | Última divulgação de cada semana"
+)
+```
+
+`serie_semanal()` reaproveita exatamente a lógica do Passo 3 (a última data de cada semana ISO), aplicada à janela dos últimos 180 dias. Isso garante que o gráfico e a tabela falem da **mesma divulgação**.
+
+### Gráfico de dispersão: a faixa entre mínimo e máximo
+
+A mediana sozinha esconde o desacordo entre as instituições. O segundo gráfico acrescenta uma faixa entre o `Minimo` e o `Maximo`:
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+grafico_faixa(
+  serie_ipca,
+  titulo    = "Dispersão das expectativas — IPCA",
+  subtitulo = "Referência: 2026 | Última divulgação de cada semana"
+)
+```
+
+Uma faixa que se estreita indica que as projeções estão convergindo; uma faixa larga indica que o mercado está dividido, mesmo que a mediana pareça parada.
+
+### Aplicando a rotina aos quatro indicadores
+
+O `03_visualizacao.R` repete o procedimento para cada linha da tabela. O núcleo é um laço sobre os indicadores. Aqui, apenas para o Câmbio, para mostrar a unidade no eixo:
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+cambio_2026 <- ler_base("dados/cambio_raw.csv") |>
+  filter(as.character(DataReferencia) == "2026", baseCalculo == 0)
+
+grafico_evolucao(
+  serie_semanal(cambio_2026, data_max = max(cambio_2026$Data)),
+  titulo    = "Evolução semanal das expectativas — Câmbio",
+  subtitulo = "Referência: 2026 | Última divulgação de cada semana",
+  eixo_y    = "Mediana da expectativa (R$/US$)"
+)
+```
+
+## Do número ao texto: comunicação automática {#sec-comunicacao}
+
+### Texto com `glue()`
+
+Escrever "o IPCA passou de X para Y" à mão toda semana convida a erros de digitação e a números desatualizados. O pacote `glue` permite escrever uma frase-modelo com **lacunas** entre chaves `{}`, que são preenchidas com valores do R:
+
+```{r}
+fmt_br <- function(x, casas = 2, sinal = FALSE) {
+  prefixo <- ifelse(sinal & x > 0, "+", "")
+  paste0(prefixo, format(round(x, casas), nsmall = casas,
+                         decimal.mark = ",", big.mark = ".", trim = TRUE))
+}
+
+linha <- comparacao |> filter(Indicador == "IPCA")
+
+glue("{linha$Indicador} (ref. {linha$Referencia}): entre ",
+     "{format(linha$Data_anterior, '%d/%m/%Y')} e {format(linha$Data_atual, '%d/%m/%Y')}, ",
+     "a mediana passou de {fmt_br(linha$Mediana_anterior, 4)}% para ",
+     "{fmt_br(linha$Mediana_atual, 4)}% ({fmt_br(linha$Variacao, 4, sinal = TRUE)} p.p.), ",
+     "e o indicador foi classificado como {linha$Tendencia}.")
+```
+
+A função `fmt_br()` converte o ponto decimal em vírgula, que é o padrão brasileiro de escrita. Ela existe porque `paste()` usaria o ponto.
+
+O `04_boletim.R` generaliza essa ideia. A função `gerar_frase_indicador()` escolhe o verbo (`apresentou alta`, `apresentou queda`, `manteve-se estável`), o formato da unidade (% ou R$) e o texto sobre respondentes, e `gerar_textos_boletim()` monta a abertura e uma frase por indicador. Uma linha merece atenção: `sub("\\.\\.$", ".", texto)` ao final de `gerar_frase_indicador()`. Ela existe porque, quando a frase termina com uma unidade abreviada ("p.p.") e o modelo ainda acrescenta um ponto final, o texto sairia com **dois pontos** ("p.p.."). É um bom exemplo de erro que só aparece **lendo o texto gerado**, e de como corrigi-lo com uma substituição por expressão regular. Para ver o resultado, execute no Console:
+
+```r
+source("04_boletim.R")
+textos_focus$abertura
+textos_focus$frases
+```
+
+### Montando o boletim em Quarto
+
+O `boletim_focus.qmd` reúne tudo em uma página HTML. Ele usa quatro recursos que valem ser conhecidos:
+
+- **código em linha**: um trecho de código escrito entre crases, começando pela letra `r`, é executado na hora de gerar o HTML e substituído pelo resultado. É assim que o boletim mostra a data da edição e as datas de comparação sempre atualizadas, sem digitar nada;
+- **`source("04_boletim.R")`** em um bloco inicial, que carrega a tabela e os textos;
+- **`results: asis`**, opção que diz ao Quarto para tratar a saída do bloco como Markdown já pronto. Com ela, o código pode gerar listas, abas e até HTML pronto. É assim que o boletim mostra os **cards** no topo: a função `montar_cards()` (definida no `04_boletim.R`) monta um bloco de HTML com um quadro por indicador (nome, referência, mediana atual, seta de alta, queda ou estabilidade, variação na semana e em quatro semanas), e o bloco de estilos do `.qmd` define as cores. A seta escolhe a classe visual (`sobe`, `cai` ou `estavel`) a partir da coluna `Tendencia`, a mesma que você construiu no @sec-tratamento;
+- **`panel-tabset`**, que organiza os gráficos de cada indicador em abas.
+
+::: {.callout-warning title="Cuidado com números escritos à mão no boletim"}
+A nota que aparece logo abaixo dos cards no `boletim_focus.qmd` escreve os limites de estabilidade ("0,05 p.p., ou R$ 0,02 no câmbio") **como texto fixo**. Se você mudar `limiar_taxas` ou `limiar_cambio` no `02_tratamento.R`, essa nota continuará mostrando os valores antigos. A tabela de parâmetros no fim do boletim, ao contrário, lê a coluna `Limiar` e se atualiza sozinha. Sempre que possível, prefira texto gerado a partir dos dados, não digitado.
+:::
+
+Para gerar o HTML, depois de executar os scripts 01 a 03, rode no Console:
+
+```r
+quarto::quarto_render("boletim_focus.qmd")
+```
+
+::: {.callout-warning title="Ordem de execução importa"}
+O `04_boletim.R` para com uma mensagem clara se a tabela em `saidas/` for de uma versão antiga ou se os gráficos não existirem. É de propósito: **falhar cedo, com mensagem, é melhor do que produzir um boletim com dados misturados**. Nesses casos, rode de novo o `02_tratamento.R` e o `03_visualizacao.R`.
+:::
+
+## Interpretando os resultados {#sec-interpretacao}
+
+Gerar a tabela é a metade do trabalho; saber o que ela diz, e o que não diz, é a outra metade.
+
+### Como ler a tabela
+
+Veja os números desta edição:
+
+```{r}
+comparacao |>
+  transmute(Indicador, Variacao, Variacao_acum, Tendencia) |>
+  knitr::kable(digits = 4)
+```
+
+Três leituras possíveis, em ordem crescente de cuidado:
+
+1. **O que a regra diz.** O indicador cuja variação passou do limite foi classificado como "subiu" ou "caiu"; os demais, como "estável".
+2. **O que o contexto acrescenta.** Uma variação "estável" na semana pode vir acompanhada de uma variação de quatro semanas expressiva (veja a Selic: estável na semana, mas com variação de `r fmt_br(comparacao$Variacao_acum[comparacao$Indicador == "Selic"], 2, sinal = TRUE)` p.p. em quatro semanas). A variação semanal e a de quatro semanas contam histórias diferentes.
+3. **O que a economia sugere.** Para o IPCA, compare a mediana com a meta de inflação. A meta contínua em vigor é de 3%, com tolerância de 1,5 ponto percentual para cima e para baixo (confira o parâmetro vigente no site do Banco Central). A mediana desta edição, `r fmt_br(comparacao$Mediana_atual[comparacao$Indicador == "IPCA"], 2)`%, está `r if (comparacao$Mediana_atual[comparacao$Indicador == "IPCA"] > 4.5) "acima do teto da faixa (4,5%)" else "dentro da faixa de tolerância"`.
+
+### Cuidados na interpretação
+
+::: {.callout-warning title="O que o aviso não diz"}
+- **Não é previsão do que vai acontecer.** É o que o mercado **espera**, e expectativas erram.
+- **Não explica o motivo da mudança.** O aviso diz *que* a mediana mudou, não *por quê*. Uma interpretação causal exigiria outras fontes (a ata do Copom, dados de atividade, notícias).
+- **A mediana não é todo o quadro.** Duas distribuições muito diferentes podem ter a mesma mediana.
+- **O número de respondentes muda.** Uma variação pode refletir a entrada ou a saída de instituições, não uma mudança de opinião de quem já respondia.
+- **A classificação depende do limite.** Veja a tabela de sensibilidade da @sec-variaveis.
+:::
+
+Você pode checar os dois últimos pontos nos próprios dados. Para a dispersão e o número de respondentes na última divulgação do IPCA:
+
+```{r}
+ipca_2026 |>
+  filter(Data == max(Data)) |>
+  transmute(Data, Media, Mediana, DesvioPadrao, Minimo, Maximo, numeroRespondentes)
+```
+
+A média e a mediana não coincidem, e a diferença entre `Minimo` e `Maximo` mostra a amplitude das projeções. Na linha da tabela, `Variacao_respondentes` informa se a composição do grupo mudou entre as duas semanas.
+
+### O ano de referência também envelhece
+
+Nos últimos meses de um ano, a expectativa "para este ano" muda pouco, porque o ano está quase completo. Por isso, a partir do fim do ano, vale produzir o aviso também para o ano seguinte, o que é uma simples troca de parâmetro (@sec-adaptacao).
+
+## Validação {#sec-validacao}
+
+Um boletim que se atualiza sozinho precisa de uma garantia de que está **certo**. A validação responde a três perguntas: os números coincidem com a fonte? O código se comporta bem em situações extremas? As regras de classificação fazem o que dizem?
+
+### Conferência com o Banco Central
+
+O teste mais importante é externo. Reproduza uma semana passada e compare os números com a consulta de séries no site do Banco Central, usando os **mesmos filtros** (indicador, ano de referência e `baseCalculo`). O parâmetro `data_corte` serve para isso: o script considera só as divulgações até aquela data.
+
+```{r}
+aviso_focus(2026, data_corte = "2026-10-23") |>
+  filter(Indicador %in% c("IPCA", "Selic")) |>
+  select(Indicador, Data_anterior, Data_atual, Mediana_anterior, Mediana_atual, Variacao, Tendencia) |>
+  as.data.frame()
+```
+
+Imprima os números com todas as casas decimais para a comparação (`print(..., digits = 6)`) e anote o resultado, por exemplo com uma captura de tela da consulta do Banco Central ao lado do resultado do R. As capturas desse tipo estão em `validacao/prints/`.
+
+Também podemos conferir se a tabela produzida pelo tutorial é igual à que o repositório gravou, **quando os dois usam os mesmos dados**:
+
+```{r}
+saida_repo <- ler_comparacao("saidas/comparacao_semanal.csv")
+all.equal(comparacao$Variacao, saida_repo$Variacao)
+```
+
+Se este resultado for diferente de `TRUE`, os dados em `dados/` foram atualizados depois da última execução do `02_tratamento.R`. Rode-o de novo.
+
+### Testes de situações de borda
+
+**a) Fronteira da regra de classificação.** Em vez de reescrever a regra em outro lugar, testamos a **própria** `comparar_semanas()` com dados simulados:
+
+```{r}
+testar <- function(mediana_anterior, mediana_atual, limiar = 0.05) {
+  simulado <- data.frame(
+    Data = as.Date(c("2026-11-13", "2026-11-20")),   # semanas ISO consecutivas
+    Mediana = c(mediana_anterior, mediana_atual),
+    numeroRespondentes = c(100L, 100L)
+  )
+  comparar_semanas(simulado, "Teste", 2026, limiar = limiar)$Tendencia
+}
+
+casos <- data.frame(
+  caso     = c("alta de exatamente 0,05 (com erro de ponto flutuante)",
+               "queda de exatamente 0,05",
+               "alta de 0,06", "queda de 0,06", "sem variação"),
+  anterior = c(13.70, 13.75, 5.00, 5.06, 5.00),
+  atual    = c(13.75, 13.70, 5.06, 5.00, 5.00)
+)
+casos$esperado <- c("estável", "estável", "subiu", "caiu", "estável")
+casos$obtido   <- mapply(testar, casos$anterior, casos$atual)
+
+knitr::kable(casos)
+stopifnot(identical(casos$esperado, casos$obtido))
+```
+
+Todos os casos devem coincidir. O primeiro é o mais importante: ele só passa porque a variação é arredondada antes da comparação (@sec-tratamento, Passo 7).
+
+**b) Sem dados suficientes.** Com uma data de corte anterior ao início da série, não há duas divulgações para comparar. O comportamento correto é **avisar e devolver `NULL`**, em vez de gerar um número inventado ou parar o programa:
+
+```{r}
+#| warning: true
+ipca_2026 <- ler_base("dados/ipca_raw.csv") |>
+  filter(as.character(DataReferencia) == "2026", baseCalculo == 0)
+
+sem_dados <- comparar_semanas(ipca_2026, "IPCA", 2026, data_max = "2020-01-01")
+is.null(sem_dados)
+```
+
+**c) Divulgações não consecutivas.** Se a distância entre as duas últimas divulgações for maior que 10 dias, a comparação não é feita:
+
+```{r}
+#| warning: true
+buraco <- data.frame(
+  Data = as.Date(c("2026-11-06", "2026-11-27")),   # 21 dias de distância
+  Mediana = c(5.00, 5.20),
+  numeroRespondentes = c(100L, 100L)
+)
+is.null(comparar_semanas(buraco, "Teste", 2026))
+```
+
+**d) Data de corte que não é sexta-feira.** Como o código escolhe a última divulgação de cada semana, uma data de corte no meio da semana usa a última divulgação disponível até aquele dia:
+
+```{r}
+comparar_semanas(ipca_2026, "IPCA", 2026, data_max = "2026-12-02") |>
+  select(Data_anterior, Data_atual)
+```
+
+### Registre o que foi validado e o que não foi
+
+Uma validação honesta diz também **o que não foi coberto**. No projeto, a conferência com o Banco Central cobre as semanas testadas; as demais não foram verificadas individualmente. O documento `validacao/secao_validacao.md` registra procedimentos, resultados, evidências e essas limitações.
+
+## Adaptando para outros problemas {#sec-adaptacao}
+
+O objetivo de um tutorial é que outra pessoa consiga fazer algo **parecido**, mas não idêntico. Estas são as adaptações mais comuns, da mais simples para a mais trabalhosa.
+
+### Outro ano de referência
+
+Os dados já trazem expectativas para anos à frente. Basta trocar o parâmetro:
+
+```{r}
+aviso_focus(2027) |>
+  transmute(Indicador, Referencia, Data_anterior, Data_atual, Mediana_atual, Variacao, Tendencia) |>
+  as.data.frame()
+```
+
+### Uma edição do passado
+
+Quer saber como estava o aviso em uma semana anterior? Use `data_corte`:
+
+```{r}
+aviso_focus(2026, data_corte = "2026-10-30") |>
+  transmute(Indicador, Data_anterior, Data_atual, Variacao, Tendencia) |>
+  as.data.frame()
+```
+
+### Outros limites de estabilidade
+
+Edite os vetores `limiares` (no tutorial) ou os parâmetros `limiar_taxas` e `limiar_cambio` (no `02_tratamento.R`). Antes de mudar, consulte a tabela de sensibilidade (@sec-variaveis) e registre a razão da mudança.
+
+### Outro indicador
+
+Para acrescentar um indicador (por exemplo, a taxa de desocupação ou o IGP-M, se disponíveis no conjunto anual; confirme o nome exato em `?rbcb::get_market_expectations` e na documentação do Banco Central), siga o mesmo caminho dos quatro existentes:
+
+```r
+# 1. Em 01_coleta.R: nova entrada na lista de consultas
+consultas$igpm <- list(type = "annual", indic = "IGP-M")   # nome a confirmar
+
+# 2. Rode o 01_coleta.R: cria dados/igpm_raw.csv
+
+# 3. Em 02_tratamento.R: acrescente a base e a linha de comparação
+#    comparar_semanas(filtrar_anual(igpm_raw), "IGP-M", ano_ref, data_corte, limiar_taxas)
+
+# 4. Em R/funcoes.R: acrescente o indicador em arquivo_grafico()
+# 5. Em 03_visualizacao.R: acrescente a base em bases_brutas e o nome em nomes_arquivo
+```
+
+Perceba que **nenhuma função precisou ser reescrita**. É esse o benefício de separar a lógica (`R/funcoes.R`) dos parâmetros e dos dados.
+
+### Outras frequências e estatísticas
+
+- **Expectativas mensais ou trimestrais:** o argumento `type` da coleta aceita outros conjuntos (consulte `?get_market_expectations`). A comparação "semana contra semana" continua válida, mas o filtro de `DataReferencia` passa a ser um mês ou trimestre, não um ano.
+- **Média em vez de mediana:** `comparar_semanas()` usa a coluna `Mediana`. Generalizar a função para receber o nome da coluna é um bom exercício (Atividade 3).
+- **Outras fontes do Banco Central:** a estrutura "coletar → tratar → comparar → comunicar" serve a qualquer série. Troque a função de coleta e ajuste o tratamento.
+
+## Problemas comuns {#sec-problemas}
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| `cannot open file 'dados/...'` | O R está na pasta errada. | Abra o **projeto** (`.Rproj`) ou use `getwd()` e `setwd()` para a pasta do repositório. |
+| Acentos "quebrados" na leitura ou gravação do CSV | Codificação diferente de UTF-8. | Os scripts gravam e leem com `fileEncoding = "UTF-8"`; confirme que o RStudio/Positron usa UTF-8 como padrão. |
+| `there is no package called 'rbcb'` | Pacote não instalado. | `install.packages("rbcb")`. Só é necessário para a coleta. |
+| Aviso "não há duas divulgações disponíveis" | Data de corte muito antiga ou ano sem dados. | Confira `data_corte` e `ano_ref`. |
+| Aviso "não são consecutivas" | As duas últimas divulgações estão a mais de 10 dias. | Verifique falhas na coleta ou feriados prolongados. |
+| `04_boletim.R` pede para rodar de novo o `02_tratamento.R` | `saidas/comparacao_semanal.csv` é de uma versão antiga. | Rode `02_tratamento.R` e `03_visualizacao.R`. |
+| `could not find function "montar_cards"` ao renderizar o boletim | O `boletim_focus.qmd` e o `04_boletim.R` são de versões diferentes: a função está definida no `04_boletim.R`, mas só nas versões que têm os cards. | Procure `montar_cards <-` no `04_boletim.R` (busca no projeto: `Ctrl+Shift+F`). Se não achar, atualize os dois arquivos juntos e confirme que ambos foram enviados ao Git. |
+| Resultado de hoje diferente do exemplo deste tutorial | Os dados foram atualizados. | É esperado. Os números mudam a cada coleta; o procedimento não. |
+
+## Usando inteligência artificial com critério {#sec-ia}
+
+Ferramentas de IA ajudam a **entender** código desconhecido, **investigar** mensagens de erro e **explorar** funções novas. Neste projeto, pedir a explicação de um trecho como `slice_max(Data, n = 1, with_ties = FALSE)` é um bom uso. Mas:
+
+::: {.callout-warning title="Código gerado também precisa ser compreendido e validado"}
+- A IA pode sugerir **funções ou argumentos que não existem** (por exemplo, nomes inventados de indicadores na coleta). Confira sempre em `?funcao` e na documentação oficial.
+- Um código que "roda" não é um código **correto**: a regra de classificação com `round()` é um exemplo de erro que não dá mensagem nenhuma.
+- A decisão metodológica (qual limite usar, qual base de cálculo) é **sua** e precisa estar registrada e justificada.
+- Teste com `stopifnot()` e confira os números com a fonte, como na @sec-validacao.
+:::
+
+## Atividades {#sec-atividades}
+
+**Atividade 1 (leitura de dados).** Repita a @sec-estrutura para o PIB Total. Quantos respondentes há na última divulgação? A chave `Data` + `DataReferencia` + `baseCalculo` continua única?
+
+**Atividade 2 (reprodução de edições passadas).** Use `aviso_focus()` em um laço para produzir a classificação do IPCA nas quatro últimas semanas disponíveis. Dica: monte um vetor de datas de corte (sextas-feiras) e use `lapply()` e `bind_rows()`.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Ver uma solução"
+cortes <- as.Date(c("2026-10-30", "2026-11-06", "2026-11-13", "2026-11-27"))
+
+historico <- bind_rows(lapply(cortes, function(d) {
+  aviso_focus(2026, data_corte = d) |>
+    filter(Indicador == "IPCA") |>
+    transmute(Corte = d, Data_atual, Variacao, Tendencia)
+}))
+historico
+```
+
+**Atividade 3 (generalização).** Modifique `comparar_semanas()` para receber o nome da coluna a comparar (`"Mediana"` ou `"Media"`) em um argumento `estatistica`. O que muda no aviso do IPCA?
+
+**Atividade 4 (sensibilidade).** Para o Câmbio, qual é o menor limite para o qual a variação desta semana seria "estável"? Como você justificaria a escolha do limite em um relatório?
+
+**Atividade 5 (novo indicador).** Acrescente um quinto indicador, seguindo a @sec-adaptacao, e verifique se a tabela, os gráficos e o texto automático o incorporam.
+
+**Atividade 6 (comunicação).** Escreva, com `glue()`, uma frase que informe a **dispersão** (`DesvioPadrao`) da última divulgação do IPCA e diga se o desacordo entre as instituições aumentou ou diminuiu desde a semana anterior.
+
+## Checklist do tutorial {#sec-checklist}
+
+::: {.callout-tip title="Antes de considerar o seu aviso pronto"}
+- [ ] A pergunta de investigação e as decisões de escopo estão registradas.
+- [ ] A fonte, o conjunto de dados e a data da coleta estão identificados.
+- [ ] Os dados brutos em `dados/` não foram alterados à mão.
+- [ ] A estrutura da base foi inspecionada (faltantes, repetições, chave única, período).
+- [ ] Todas as comparações usam o **mesmo** ano de referência e a **mesma** `baseCalculo`.
+- [ ] O resultado manual de um indicador coincide com o da função.
+- [ ] A regra de classificação foi testada nas fronteiras.
+- [ ] Os casos sem dados e com datas não consecutivas geram **aviso**, não erro nem número inventado.
+- [ ] Os números foram conferidos com o site do Banco Central e as evidências estão em `validacao/`.
+- [ ] O texto do aviso não faz previsão nem atribui causa que os dados não mostram.
+- [ ] Os limites e as limitações estão descritos no README e no boletim.
+:::
+
+::: {.callout-important title="Produto deste tutorial"}
+Ao terminar, você terá um pipeline reproduzível, do dado bruto do Banco Central ao boletim em HTML, e saberá explicar **cada decisão** tomada no caminho: por que `baseCalculo == 0`, por que a última divulgação de cada semana ISO, por que o `round()` antes de classificar e por que o limite é de 0,05 p.p.
+:::
+
+## Referências {#sec-referencias}
+
+- Banco Central do Brasil. **Sistema Expectativas de Mercado** e **Relatório de Mercado Focus**. Disponível no site do Banco Central do Brasil (`bcb.gov.br`).
+- Banco Central do Brasil. **Portal de Dados Abertos**, conjunto *Expectativas de Mercado* (API OData). `dadosabertos.bcb.gov.br`.
+- Pacote R **`rbcb`**: consulta de dados econômicos do Banco Central do Brasil. Documentação: `?rbcb::get_market_expectations`.
+- Wickham, H.; Çetinkaya-Rundel, M.; Grolemund, G. **R for Data Science**, 2ª ed. (capítulos sobre transformação de dados, datas e hora e funções).
+- Documentação dos pacotes `dplyr`, `ggplot2`, `glue` e `gt`.
