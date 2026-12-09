@@ -12,6 +12,8 @@ O produto final é o **boletim em Quarto** (`boletim_focus.qmd`, renderizado em 
 
 **Boletim online:**  https://marianaaraujo231006-hub.github.io/aviso-semanal-focus/
 
+**Tutorial online:**  https://marianaaraujo231006-hub.github.io/aviso-semanal-focus/tutorial_focus.html
+
 ## 2. Fonte dos dados
 
 Os dados vêm do Sistema Expectativas de Mercado do Banco Central do Brasil, pelo pacote `rbcb` e pela função `get_market_expectations()`.
@@ -36,7 +38,12 @@ aviso-semanal-focus/
 ├── 04_boletim.R
 ├── boletim_focus.qmd
 ├── boletim_focus.html
+├── tutorial_focus.qmd
+├── tutorial_focus.html
 ├── README.md
+├── docs/
+│   ├── index.html
+│   └── tutorial_focus.html
 ├── R/
 │   └── funcoes.R
 ├── dados/
@@ -50,7 +57,8 @@ aviso-semanal-focus/
 │   ├── grafico_ipca.png
 │   ├── grafico_selic.png
 │   ├── grafico_pib.png
-│   └── grafico_cambio.png
+│   ├── grafico_cambio.png
+│   └── grafico_faixa_*.png
 └── validacao/
     ├── secao_validacao.md
     └── prints/
@@ -64,6 +72,8 @@ aviso-semanal-focus/
 - `03_visualizacao.R`: lê a tabela de comparação e gera a tabela formatada e os gráficos de evolução semanal em `saidas/`.
 - `04_boletim.R`: lê a tabela de comparação e gera o texto automático do boletim (abertura e uma frase por indicador) com `glue()`. É chamado pelo `boletim_focus.qmd`.
 - `boletim_focus.qmd`: documento Quarto que reúne os destaques da semana, a tabela comparativa, os gráficos e a metodologia. Gera o `boletim_focus.html`, que pode ser aberto direto no navegador.
+- `tutorial_focus.qmd`: tutorial reprodutível em Quarto, que explica passo a passo como o aviso é construído (dados, datas e semanas, `lag()`, classificação, texto com `glue()` e validação). Gera o `tutorial_focus.html`. Deve ficar na raiz do projeto, ao lado de `dados/` e `R/`.
+- `docs/`: cópias do boletim (`index.html`) e do tutorial (`tutorial_focus.html`) publicadas no GitHub Pages. Ao renderizar de novo, copie os HTML atualizados para esta pasta.
 - `R/funcoes.R`: funções compartilhadas entre os scripts (leitura das bases, escolha da reunião da Selic, comparação entre semanas, gráficos e tabela formatada).
 - `dados/`: bases brutas, sem alterações em relação ao que o Banco Central devolveu.
 - `validacao/`: documento md apresentando validação dos dados adquiridos com os apresentados pelo Boletim Focus do Banco Central.
@@ -89,14 +99,14 @@ A variação é arredondada em 4 casas decimais antes da classificação, para e
 
 ## 5. Resultado da execução
 
-Comparação entre as divulgações de 6 e 13 de novembro de 2026:
+Comparação entre as divulgações de 19 e 27 de novembro de 2026 (a sexta-feira, dia 20, foi feriado e não tem divulgação):
 
 | Indicador | Referência | Mediana anterior | Mediana atual | Variação | Tendência |
 |---|---|---:|---:|---:|---|
-| IPCA | 2026 | 5,2195% | 5,1082% | −0,1113 p.p. | caiu |
+| IPCA | 2026 | 5,1505% | 5,1715% | +0,0210 p.p. | estável |
 | Selic | 2026 | 13,75% | 13,75% | 0,0000 p.p. | estável |
-| PIB Total | 2026 | 1,7546% | 1,7215% | −0,0331 p.p. | estável |
-| Câmbio | 2026 | R$ 5,3500 | R$ 5,4000 | +R$ 0,0500 | subiu |
+| PIB Total | 2026 | 1,7018% | 1,6952% | −0,0066 p.p. | estável |
+| Câmbio | 2026 | R$ 5,5500 | R$ 5,6000 | +R$ 0,0500 | subiu |
 
 Estes números correspondem à execução registrada acima e podem não refletir as expectativas mais recentes. Para atualizar, execute os scripts novamente (seção 7).
 
@@ -172,7 +182,6 @@ Se o `04_boletim.R` avisar que a tabela em `saidas/` é de uma versão antiga, r
 
 ## 8. Observações sobre os dados
 
-- A base do IPCA tem uma coluna `IndicadorDetalhe` que vem vazia da fonte. Ela não é usada.
 - As bases contêm uma linha por dia útil. Nas verificações realizadas (`00_exploracao.R`), não há linhas repetidas nem semanas sem divulgação.
 
 ## 9. Evolução do projeto
@@ -183,16 +192,9 @@ O projeto foi construído de forma incremental, conforme a proposta inicial:
 2. **Coleta e exploração:** coleta via `rbcb` e verificação da estrutura dos dados.
 3. **Tratamento e comparação:** variação semanal com `lag()` e classificação em subiu, caiu ou estável.
 4. **Texto automático e publicação:** frases com `glue()` e boletim em Quarto, com tabela e gráficos. PIB Total e Câmbio foram incorporados à versão inicial, que tinha só IPCA e Selic.
-5. **Validação e entrega:** conferência dos números com o site do Banco Central, tutorial reprodutível e apresentação.
+5. **Validação e entrega:** conferência dos números com o site do Banco Central, [tutorial reprodutível](https://marianaaraujo231006-hub.github.io/aviso-semanal-focus/tutorial_focus.html) e apresentação.
 
-## 10. Limitações
-
-- A comparação cobre apenas a expectativa anual de 2026. Outros horizontes de projeção não são analisados.
-- O aviso compara apenas as medianas das expectativas, sem avaliar dispersão ou os motivos das mudanças. Não há interpretação causal nem previsão própria.
-- A conferência com o Banco Central cobriu as semanas testadas (vide `secao_validacao.md`). Outras semanas não foram verificadas individualmente.
-- Se as duas últimas divulgações estiverem a mais de 10 dias uma da outra, o script não faz a comparação e apenas emite um aviso.
-
-## 11. Referências
+## 10. Referências
 
 Banco Central do Brasil. Sistema Expectativas de Mercado — dados do Relatório Focus.
 
