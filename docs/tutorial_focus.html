@@ -5542,9 +5542,7 @@ window.Quarto = {
   </ul></li>
   <li><a href="#sec-problemas" id="toc-sec-problemas" class="nav-link" data-scroll-target="#sec-problemas"><span class="header-section-number">13</span> Problemas comuns</a></li>
   <li><a href="#sec-ia" id="toc-sec-ia" class="nav-link" data-scroll-target="#sec-ia"><span class="header-section-number">14</span> Usando inteligência artificial com critério</a></li>
-  <li><a href="#sec-atividades" id="toc-sec-atividades" class="nav-link" data-scroll-target="#sec-atividades"><span class="header-section-number">15</span> Atividades</a></li>
-  <li><a href="#sec-checklist" id="toc-sec-checklist" class="nav-link" data-scroll-target="#sec-checklist"><span class="header-section-number">16</span> Checklist do tutorial</a></li>
-  <li><a href="#sec-referencias" id="toc-sec-referencias" class="nav-link" data-scroll-target="#sec-referencias"><span class="header-section-number">17</span> Referências</a></li>
+  <li><a href="#sec-referencias" id="toc-sec-referencias" class="nav-link" data-scroll-target="#sec-referencias"><span class="header-section-number">15</span> Referências</a></li>
   </ul>
 </nav>
 </div>
@@ -7062,7 +7060,7 @@ consecutivas). Sem comparação.</code></pre>
 <h3 data-number="12.5" class="anchored" data-anchor-id="outras-frequências-e-estatísticas"><span class="header-section-number">12.5</span> Outras frequências e estatísticas</h3>
 <ul>
 <li><strong>Expectativas mensais ou trimestrais:</strong> o argumento <code>type</code> da coleta aceita outros conjuntos (consulte <code>?get_market_expectations</code>). A comparação “semana contra semana” continua válida, mas o filtro de <code>DataReferencia</code> passa a ser um mês ou trimestre, não um ano.</li>
-<li><strong>Média em vez de mediana:</strong> <code>comparar_semanas()</code> usa a coluna <code>Mediana</code>. Generalizar a função para receber o nome da coluna é um bom exercício (Atividade 3).</li>
+<li><strong>Média em vez de mediana:</strong> <code>comparar_semanas()</code> usa a coluna <code>Mediana</code>. Generalizar a função para receber o nome da coluna é um bom exercício.</li>
 <li><strong>Outras fontes do Banco Central:</strong> a estrutura “coletar → tratar → comparar → comunicar” serve a qualquer série. Troque a função de coleta e ajuste o tratamento.</li>
 </ul>
 </section>
@@ -7148,85 +7146,12 @@ consecutivas). Sem comparação.</code></pre>
 </div>
 </div>
 </section>
-<section id="sec-atividades" class="level2" data-number="15">
-<h2 data-number="15" class="anchored" data-anchor-id="sec-atividades"><span class="header-section-number">15</span> Atividades</h2>
-<p><strong>Atividade 1 (leitura de dados).</strong> Repita a <a href="#sec-estrutura" class="quarto-xref">Seção 5</a> para o PIB Total. Quantos respondentes há na última divulgação? A chave <code>Data</code> + <code>DataReferencia</code> + <code>baseCalculo</code> continua única?</p>
-<p><strong>Atividade 2 (reprodução de edições passadas).</strong> Use <code>aviso_focus()</code> em um laço para produzir a classificação do IPCA nas quatro últimas semanas disponíveis. Dica: monte um vetor de datas de corte (sextas-feiras) e use <code>lapply()</code> e <code>bind_rows()</code>.</p>
-<div class="cell">
-<details class="code-fold">
-<summary>Ver uma solução</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb90"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb90-1"><a href="#cb90-1" aria-hidden="true" tabindex="-1"></a>cortes <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(<span class="fu">c</span>(<span class="st">&quot;2026-10-30&quot;</span>, <span class="st">&quot;2026-11-06&quot;</span>, <span class="st">&quot;2026-11-13&quot;</span>, <span class="st">&quot;2026-11-27&quot;</span>))</span>
-<span id="cb90-2"><a href="#cb90-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb90-3"><a href="#cb90-3" aria-hidden="true" tabindex="-1"></a>historico <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(<span class="fu">lapply</span>(cortes, <span class="cf">function</span>(d) {</span>
-<span id="cb90-4"><a href="#cb90-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">aviso_focus</span>(<span class="dv">2026</span>, <span class="at">data_corte =</span> d) <span class="sc">|&gt;</span></span>
-<span id="cb90-5"><a href="#cb90-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">filter</span>(Indicador <span class="sc">==</span> <span class="st">&quot;IPCA&quot;</span>) <span class="sc">|&gt;</span></span>
-<span id="cb90-6"><a href="#cb90-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">transmute</span>(<span class="at">Corte =</span> d, Data_atual, Variacao, Tendencia)</span>
-<span id="cb90-7"><a href="#cb90-7" aria-hidden="true" tabindex="-1"></a>}))</span>
-<span id="cb90-8"><a href="#cb90-8" aria-hidden="true" tabindex="-1"></a>historico</span></code></pre></div><button title="Copiar para a área de transferência" class="code-copy-button"><i class="bi"></i></button></div>
-</details>
-<div class="cell-output cell-output-stdout">
-<pre><code># A tibble: 4 × 4
-  Corte      Data_atual Variacao Tendencia
-  &lt;date&gt;     &lt;date&gt;        &lt;dbl&gt; &lt;chr&gt;    
-1 2026-10-30 2026-10-30   0.0275 estável  
-2 2026-11-06 2026-11-06   0.0029 estável  
-3 2026-11-13 2026-11-13  -0.111  caiu     
-4 2026-11-27 2026-11-27   0.021  estável  </code></pre>
-</div>
-</div>
-<p><strong>Atividade 3 (generalização).</strong> Modifique <code>comparar_semanas()</code> para receber o nome da coluna a comparar (<code>&quot;Mediana&quot;</code> ou <code>&quot;Media&quot;</code>) em um argumento <code>estatistica</code>. O que muda no aviso do IPCA?</p>
-<p><strong>Atividade 4 (sensibilidade).</strong> Para o Câmbio, qual é o menor limite para o qual a variação desta semana seria “estável”? Como você justificaria a escolha do limite em um relatório?</p>
-<p><strong>Atividade 5 (novo indicador).</strong> Acrescente um quinto indicador, seguindo a <a href="#sec-adaptacao" class="quarto-xref">Seção 12</a>, e verifique se a tabela, os gráficos e o texto automático o incorporam.</p>
-<p><strong>Atividade 6 (comunicação).</strong> Escreva, com <code>glue()</code>, uma frase que informe a <strong>dispersão</strong> (<code>DesvioPadrao</code>) da última divulgação do IPCA e diga se o desacordo entre as instituições aumentou ou diminuiu desde a semana anterior.</p>
-</section>
-<section id="sec-checklist" class="level2" data-number="16">
-<h2 data-number="16" class="anchored" data-anchor-id="sec-checklist"><span class="header-section-number">16</span> Checklist do tutorial</h2>
-<div class="callout callout-style-default callout-tip callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Dica</span>Antes de considerar o seu aviso pronto
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<ul class="task-list">
-<li><label><input type="checkbox">A pergunta de investigação e as decisões de escopo estão registradas.</label></li>
-<li><label><input type="checkbox">A fonte, o conjunto de dados e a data da coleta estão identificados.</label></li>
-<li><label><input type="checkbox">Os dados brutos em <code>dados/</code> não foram alterados à mão.</label></li>
-<li><label><input type="checkbox">A estrutura da base foi inspecionada (faltantes, repetições, chave única, período).</label></li>
-<li><label><input type="checkbox">Todas as comparações usam o <strong>mesmo</strong> ano de referência e a <strong>mesma</strong> <code>baseCalculo</code>.</label></li>
-<li><label><input type="checkbox">O resultado manual de um indicador coincide com o da função.</label></li>
-<li><label><input type="checkbox">A regra de classificação foi testada nas fronteiras.</label></li>
-<li><label><input type="checkbox">Os casos sem dados e com datas não consecutivas geram <strong>aviso</strong>, não erro nem número inventado.</label></li>
-<li><label><input type="checkbox">Os números foram conferidos com o site do Banco Central e as evidências estão em <code>validacao/</code>.</label></li>
-<li><label><input type="checkbox">O texto do aviso não faz previsão nem atribui causa que os dados não mostram.</label></li>
-<li><label><input type="checkbox">Os limites e as limitações estão descritos no README e no boletim.</label></li>
-</ul>
-</div>
-</div>
-<div class="callout callout-style-default callout-important callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Importante</span>Produto deste tutorial
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>Ao terminar, você terá um pipeline reproduzível, do dado bruto do Banco Central ao boletim em HTML, e saberá explicar <strong>cada decisão</strong> tomada no caminho: por que <code>baseCalculo == 0</code>, por que a última divulgação de cada semana ISO, por que o <code>round()</code> antes de classificar e por que o limite é de 0,05 p.p.</p>
-</div>
-</div>
-</section>
-<section id="sec-referencias" class="level2" data-number="17">
-<h2 data-number="17" class="anchored" data-anchor-id="sec-referencias"><span class="header-section-number">17</span> Referências</h2>
+<section id="sec-referencias" class="level2" data-number="15">
+<h2 data-number="15" class="anchored" data-anchor-id="sec-referencias"><span class="header-section-number">15</span> Referências</h2>
 <ul>
 <li>Banco Central do Brasil. <strong>Sistema Expectativas de Mercado</strong> e <strong>Relatório de Mercado Focus</strong>. Disponível no site do Banco Central do Brasil (<code>bcb.gov.br</code>).</li>
 <li>Banco Central do Brasil. <strong>Portal de Dados Abertos</strong>, conjunto <em>Expectativas de Mercado</em> (API OData). <code>dadosabertos.bcb.gov.br</code>.</li>
-<li>Pacote R <strong><code>rbcb</code></strong>: consulta de dados econômicos do Banco Central do Brasil. Documentação: <code>?rbcb::get_market_expectations</code>.</li>
-<li>Wickham, H.; Çetinkaya-Rundel, M.; Grolemund, G. <strong>R for Data Science</strong>, 2ª ed. (capítulos sobre transformação de dados, datas e hora e funções).</li>
+<li>Pacote R <strong><code>rbcb</code></strong>: consulta de dados econômicos do Banco Central do Brasil. Documentação: `?</li>
 <li>Documentação dos pacotes <code>dplyr</code>, <code>ggplot2</code>, <code>glue</code> e <code>gt</code>.</li>
 </ul>
 </section>
