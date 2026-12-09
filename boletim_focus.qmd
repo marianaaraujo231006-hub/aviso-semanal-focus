@@ -19,6 +19,32 @@ execute:
 source("04_boletim.R")
 ```
 
+```{=html}
+<style>
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 1rem 0 1.5rem; }
+.card { border: 1px solid #dee2e6; border-radius: 10px; padding: 14px 16px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.card.sobe { border-top: 4px solid #1f4e78; }
+.card.cai { border-top: 4px solid #d95f02; }
+.card.estavel { border-top: 4px solid #8a8f98; }
+.card-titulo { font-weight: 700; font-size: 1.05rem; color: #1f4e78; }
+.card-ref { font-size: .8rem; color: #6c757d; margin-bottom: 6px; }
+.card-valor { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+.seta { font-size: 1.4rem; margin-left: 4px; }
+.seta.sobe { color: #1f4e78; }
+.seta.cai { color: #d95f02; }
+.seta.estavel { color: #8a8f98; }
+.card-linha { font-size: .85rem; color: #495057; margin-top: 6px; }
+</style>
+```
+
+Edição de **`r fmt_data(max(comparacao$Data_atual))`** · comparada com **`r fmt_data(min(comparacao$Data_anterior))`**
+
+```{r cards, results='asis'}
+cat("```{=html}\n", montar_cards(comparacao), "\n```\n", sep = "")
+```
+
+*A seta mostra a variação na semana (estável: até 0,05 p.p., ou R$ 0,02 no câmbio). A variação em 4 semanas é informativa e não é classificada.*  
+
 ## 1. Destaques da semana
 
 `r textos_focus$abertura`

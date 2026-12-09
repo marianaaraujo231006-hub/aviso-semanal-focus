@@ -888,7 +888,7 @@ Perceba que **nenhuma função precisou ser reescrita**. É esse o benefício de
 ### Outras frequências e estatísticas
 
 - **Expectativas mensais ou trimestrais:** o argumento `type` da coleta aceita outros conjuntos (consulte `?get_market_expectations`). A comparação "semana contra semana" continua válida, mas o filtro de `DataReferencia` passa a ser um mês ou trimestre, não um ano.
-- **Média em vez de mediana:** `comparar_semanas()` usa a coluna `Mediana`. Generalizar a função para receber o nome da coluna é um bom exercício (Atividade 3).
+- **Média em vez de mediana:** `comparar_semanas()` usa a coluna `Mediana`. Generalizar a função para receber o nome da coluna é um bom exercício.
 - **Outras fontes do Banco Central:** a estrutura "coletar → tratar → comparar → comunicar" serve a qualquer série. Troque a função de coleta e ajuste o tratamento.
 
 ## Problemas comuns {#sec-problemas}
@@ -915,57 +915,9 @@ Ferramentas de IA ajudam a **entender** código desconhecido, **investigar** men
 - Teste com `stopifnot()` e confira os números com a fonte, como na @sec-validacao.
 :::
 
-## Atividades {#sec-atividades}
-
-**Atividade 1 (leitura de dados).** Repita a @sec-estrutura para o PIB Total. Quantos respondentes há na última divulgação? A chave `Data` + `DataReferencia` + `baseCalculo` continua única?
-
-**Atividade 2 (reprodução de edições passadas).** Use `aviso_focus()` em um laço para produzir a classificação do IPCA nas quatro últimas semanas disponíveis. Dica: monte um vetor de datas de corte (sextas-feiras) e use `lapply()` e `bind_rows()`.
-
-```{r}
-#| code-fold: true
-#| code-summary: "Ver uma solução"
-cortes <- as.Date(c("2026-10-30", "2026-11-06", "2026-11-13", "2026-11-27"))
-
-historico <- bind_rows(lapply(cortes, function(d) {
-  aviso_focus(2026, data_corte = d) |>
-    filter(Indicador == "IPCA") |>
-    transmute(Corte = d, Data_atual, Variacao, Tendencia)
-}))
-historico
-```
-
-**Atividade 3 (generalização).** Modifique `comparar_semanas()` para receber o nome da coluna a comparar (`"Mediana"` ou `"Media"`) em um argumento `estatistica`. O que muda no aviso do IPCA?
-
-**Atividade 4 (sensibilidade).** Para o Câmbio, qual é o menor limite para o qual a variação desta semana seria "estável"? Como você justificaria a escolha do limite em um relatório?
-
-**Atividade 5 (novo indicador).** Acrescente um quinto indicador, seguindo a @sec-adaptacao, e verifique se a tabela, os gráficos e o texto automático o incorporam.
-
-**Atividade 6 (comunicação).** Escreva, com `glue()`, uma frase que informe a **dispersão** (`DesvioPadrao`) da última divulgação do IPCA e diga se o desacordo entre as instituições aumentou ou diminuiu desde a semana anterior.
-
-## Checklist do tutorial {#sec-checklist}
-
-::: {.callout-tip title="Antes de considerar o seu aviso pronto"}
-- [ ] A pergunta de investigação e as decisões de escopo estão registradas.
-- [ ] A fonte, o conjunto de dados e a data da coleta estão identificados.
-- [ ] Os dados brutos em `dados/` não foram alterados à mão.
-- [ ] A estrutura da base foi inspecionada (faltantes, repetições, chave única, período).
-- [ ] Todas as comparações usam o **mesmo** ano de referência e a **mesma** `baseCalculo`.
-- [ ] O resultado manual de um indicador coincide com o da função.
-- [ ] A regra de classificação foi testada nas fronteiras.
-- [ ] Os casos sem dados e com datas não consecutivas geram **aviso**, não erro nem número inventado.
-- [ ] Os números foram conferidos com o site do Banco Central e as evidências estão em `validacao/`.
-- [ ] O texto do aviso não faz previsão nem atribui causa que os dados não mostram.
-- [ ] Os limites e as limitações estão descritos no README e no boletim.
-:::
-
-::: {.callout-important title="Produto deste tutorial"}
-Ao terminar, você terá um pipeline reproduzível, do dado bruto do Banco Central ao boletim em HTML, e saberá explicar **cada decisão** tomada no caminho: por que `baseCalculo == 0`, por que a última divulgação de cada semana ISO, por que o `round()` antes de classificar e por que o limite é de 0,05 p.p.
-:::
-
 ## Referências {#sec-referencias}
 
 - Banco Central do Brasil. **Sistema Expectativas de Mercado** e **Relatório de Mercado Focus**. Disponível no site do Banco Central do Brasil (`bcb.gov.br`).
 - Banco Central do Brasil. **Portal de Dados Abertos**, conjunto *Expectativas de Mercado* (API OData). `dadosabertos.bcb.gov.br`.
-- Pacote R **`rbcb`**: consulta de dados econômicos do Banco Central do Brasil. Documentação: `?rbcb::get_market_expectations`.
-- Wickham, H.; Çetinkaya-Rundel, M.; Grolemund, G. **R for Data Science**, 2ª ed. (capítulos sobre transformação de dados, datas e hora e funções).
+- Pacote R **`rbcb`**: consulta de dados econômicos do Banco Central do Brasil. Documentação: `?
 - Documentação dos pacotes `dplyr`, `ggplot2`, `glue` e `gt`.

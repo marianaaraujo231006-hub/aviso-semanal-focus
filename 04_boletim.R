@@ -68,11 +68,12 @@ gerar_frase_indicador <- function(linha) {
          "a mediana variou {variacao(linha$Variacao_acum)}.")
   } else ""
 
-  as.character(glue(
+  texto <- as.character(glue(
     "{linha$Indicador} ({ref}): entre {fmt_data(linha$Data_anterior)} e ",
     "{fmt_data(linha$Data_atual)}, a mediana das expectativas {movimento}. ",
     "O número de respondentes {respondentes}.{acumulado}"
   ))
+  sub("\\.\\.$", ".", texto)
 }
 
 gerar_textos_boletim <- function(df) {
@@ -99,6 +100,51 @@ gerar_textos_boletim <- function(df) {
   )
 
   list(abertura = as.character(abertura), frases = frases)
+}
+
+montar_cards <- function(df) {
+  card <- function(linha) {
+    casas   <- ifelse(linha$Indicador %in% c("Selic", "Câmbio"), 2, 4)
+    eh_taxa <- linha$Unidade == "%"
+
+    valor <- function(x) {
+      if (eh_taxa) paste0(fmt_br(x, casas), "%") else paste("R$", fmt_br(x, casas))
+    }
+
+    delta <- function(x) {
+      if (is.na(x)) return("—")
+      if (eh_taxa) {
+        paste(fmt_br(x, casas, sinal = TRUE), "p.p.")
+      } else {
+        sinal <- if (x > 0) "+" else if (x < 0) "-" else ""
+        paste0(sinal, "R$ ", fmt_br(abs(x), 2))
+      }
+    }
+
+    classe <- switch(linha$Tendencia, "subiu" = "sobe", "caiu" = "cai", "estavel")
+    seta   <- switch(linha$Tendencia, "subiu" = "&#8593;", "caiu" = "&#8595;", "&#8212;")
+
+    acumulado <- ""
+    if (!is.null(linha$Variacao_acum) && !is.na(linha$Variacao_acum)) {
+      acumulado <- paste0("<div class='card-linha'>Em 4 semanas: <b>",
+                          delta(linha$Variacao_acum), "</b></div>")
+    }
+
+    paste0(
+      "<div class='card ", classe, "'>",
+      "<div class='card-titulo'>", linha$Indicador, "</div>",
+      "<div class='card-ref'>Ref. ", linha$Referencia, "</div>",
+      "<div class='card-valor'>", valor(linha$Mediana_atual),
+      " <span class='seta ", classe, "'>", seta, "</span></div>",
+      "<div class='card-linha'>Na semana: <b>", delta(linha$Variacao),
+      "</b> (antes: ", valor(linha$Mediana_anterior), ")</div>",
+      acumulado,
+      "</div>"
+    )
+  }
+
+  html <- vapply(seq_len(nrow(df)), function(i) card(df[i, ]), character(1))
+  paste0("<div class='cards'>", paste(html, collapse = ""), "</div>")
 }
 
 textos_focus <- gerar_textos_boletim(comparacao)
